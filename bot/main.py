@@ -69,6 +69,18 @@ def build_runtime(config: Config, pool: AIPool) -> tuple[Bot, Dispatcher, Databa
         runtime["last_update_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat(
             timespec="seconds"
         )
+        try:
+            event_user = getattr(event, "from_user", None)
+            if event_user is not None:
+                runtime["last_user_id"] = event_user.id
+                logger.info(
+                    "تحديث من مستخدم id=%s username=@%s admin=%s",
+                    event_user.id,
+                    event_user.username or "-",
+                    event_user.id in config.admin_ids,
+                )
+        except Exception:  # noqa: BLE001 - تسجيل بس
+            pass
         result = await handler(event, data)
         runtime["last_reply_ok"] = True
         return result
