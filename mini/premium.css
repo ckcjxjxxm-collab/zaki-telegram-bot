@@ -122,6 +122,7 @@ body::after {
 /* شريط التابات: زجاج سفلي + مؤشر متحرك */
 .tabs {
   position: fixed;
+  top: auto;
   inset-inline: 12px;
   height: auto;
   max-height: 58px;
