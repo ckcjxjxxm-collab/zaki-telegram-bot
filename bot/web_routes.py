@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 
 from aiohttp import web
@@ -189,6 +190,47 @@ async def _healthz(request: web.Request) -> web.Response:
             "messages": messages,
         }
     )
+
+
+def _sign_init_data(user: dict, bot_token: str) -> str:
+    """يبني initData موقّع (نفس خوارزمية تيليجرام) — للمعاينة الإدارية بس."""
+    import hashlib
+    import hmac
+    import json as _json
+    import time as _time
+    from urllib.parse import urlencode
+
+    fields = {
+        "auth_date": str(int(_time.time())),
+        "query_id": "AAF_preview",
+        "user": _json.dumps(user, separators=(",", ":"), ensure_ascii=False),
+    }
+    check = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+async def _mini_preview(request: web.Request) -> web.Response:
+    """معاينة التطبيق المصغّر للمطوّر (محتاجة PREVIEW_TOKEN + بتشتغل بحساب الأدمن)."""
+    config: Config = request.app["config"]
+    expected = os.getenv("PREVIEW_TOKEN", "").strip()
+    if not expected or request.query.get("t", "") != expected or not config.admin_ids:
+        raise web.HTTPNotFound()
+    admin_id = int(config.admin_ids[0])
+    user = {"id": admin_id, "first_name": "معاينة", "username": "preview", "language_code": "ar"}
+    init_data = _sign_init_data(user, config.bot_token)
+    page = (config.mini_dir / "index.html").read_text(encoding="utf-8")
+    stub = (
+        "<script>window.Telegram={WebApp:{initData:%s,initDataUnsafe:{user:%s},"
+        "colorScheme:'dark',themeParams:{},platform:'web',version:'7.10',"
+        "ready:function(){},expand:function(){},onEvent:function(){},"
+        "setHeaderColor:function(){},setBackgroundColor:function(){},"
+        "HapticFeedback:{impactOccurred:function(){}},MainButton:{setParams:function(){}}"
+        "}};</script>"
+    ) % (json.dumps(init_data), json.dumps(user, ensure_ascii=False))
+    page = page.replace("<head>", "<head>" + stub, 1)
+    return web.Response(text=page, content_type="text/html", charset="utf-8")
 
 
 async def _preview(request: web.Request) -> web.Response:
@@ -613,6 +655,7 @@ def setup_web_routes(
     router.add_get("/preview/{token}/", _preview)
     router.add_get("/preview/{token}", _preview)
 
+    router.add_get("/app/preview", _mini_preview)
     router.add_get("/app", _mini_index)
     router.add_get("/app/", _mini_index)
     router.add_get("/admin", _admin_index)

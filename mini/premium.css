@@ -1,0 +1,255 @@
+/* ═══════════════════════════════════════════════════════════
+   طبقة المظهر المميز — بتتحمّل بعد style.css فبتاخد الأولوية
+   مبنية على متغيرات تيليجرام (themeParams) مع بديل داكن أنيق
+   ═══════════════════════════════════════════════════════════ */
+
+:root {
+  --z-bg: var(--tg-theme-bg-color, #0b1020);
+  --z-bg-2: var(--tg-theme-secondary-bg-color, #121a33);
+  --z-text: var(--tg-theme-text-color, #eef2ff);
+  --z-hint: var(--tg-theme-hint-color, #93a0c4);
+  --z-accent: var(--tg-theme-button-color, #7c5cff);
+  --z-accent-2: #22d3ee;
+  --z-accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --z-card: color-mix(in srgb, var(--z-bg-2) 82%, transparent);
+  --z-line: color-mix(in srgb, var(--z-text) 12%, transparent);
+  --z-radius: 20px;
+  --z-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  --z-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html, body {
+  background: var(--z-bg);
+  color: var(--z-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* خلفية حيّة: هالات متحركة + شبكة خفيفة */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  z-index: -2;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: z-float 18s var(--z-ease) infinite alternate;
+}
+body::before {
+  width: 68vw; height: 68vw;
+  top: -22vw; inset-inline-start: -16vw;
+  background: radial-gradient(circle at 30% 30%, var(--z-accent), transparent 62%);
+}
+body::after {
+  width: 62vw; height: 62vw;
+  bottom: -20vw; inset-inline-end: -14vw;
+  background: radial-gradient(circle at 60% 40%, var(--z-accent-2), transparent 64%);
+  animation-delay: -6s;
+}
+@keyframes z-float {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(2vw, 3vh, 0) scale(1.12); }
+}
+
+.shell {
+  position: relative;
+  z-index: 1;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+/* الهيدر */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: color-mix(in srgb, var(--z-bg) 72%, transparent);
+  border-bottom: 1px solid var(--z-line);
+}
+
+/* الكروت: زجاج + حد متدرّج + حركة دخول */
+.card,
+.stat {
+  position: relative;
+  background: var(--z-card);
+  border: 1px solid var(--z-line);
+  border-radius: var(--z-radius);
+  box-shadow: var(--z-shadow);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  transition: transform 0.35s var(--z-ease), border-color 0.35s var(--z-ease);
+  animation: z-rise 0.6s var(--z-ease) both;
+}
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--z-accent) 55%, transparent), transparent 45%, color-mix(in srgb, var(--z-accent-2) 40%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.card:active, .stat:active { transform: scale(0.985); }
+
+@keyframes z-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* تباعد متدرّج للكروت */
+.tab-panel > .card:nth-child(1) { animation-delay: 0.02s; }
+.tab-panel > .card:nth-child(2) { animation-delay: 0.07s; }
+.tab-panel > .card:nth-child(3) { animation-delay: 0.12s; }
+.tab-panel > .card:nth-child(4) { animation-delay: 0.17s; }
+.tab-panel > .card:nth-child(5) { animation-delay: 0.22s; }
+
+/* الأرقام الكبيرة */
+.stat .stat-value,
+.stat strong {
+  background: linear-gradient(120deg, var(--z-text), color-mix(in srgb, var(--z-accent) 70%, var(--z-text)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+/* شريط التابات: زجاج سفلي + مؤشر متحرك */
+.tabs {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: grid;
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 22px;
+  border: 1px solid var(--z-line);
+  background: color-mix(in srgb, var(--z-bg-2) 78%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.95);
+}
+.tab {
+  position: relative;
+  border: 0;
+  border-radius: 16px;
+  padding: 10px 6px;
+  background: transparent;
+  color: var(--z-hint);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: color 0.3s var(--z-ease), transform 0.3s var(--z-ease), background 0.3s var(--z-ease);
+}
+.tab:active { transform: scale(0.94); }
+.tab.active {
+  color: var(--z-accent-text);
+  background: linear-gradient(135deg, var(--z-accent), color-mix(in srgb, var(--z-accent) 55%, var(--z-accent-2)));
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--z-accent) 80%, transparent);
+}
+
+/* الأزرار */
+.btn-primary, .send-btn {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--z-accent), color-mix(in srgb, var(--z-accent) 50%, var(--z-accent-2)));
+  color: var(--z-accent-text);
+  font-weight: 700;
+  box-shadow: 0 16px 34px -18px color-mix(in srgb, var(--z-accent) 85%, transparent);
+  transition: transform 0.25s var(--z-ease), filter 0.25s var(--z-ease);
+}
+.btn-primary:active, .send-btn:active { transform: scale(0.97); filter: brightness(1.06); }
+.btn-primary::after, .send-btn::after {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 40%;
+  inset-inline-start: -60%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-18deg);
+  animation: z-shine 4.6s var(--z-ease) infinite;
+}
+@keyframes z-shine {
+  0%, 62% { inset-inline-start: -60%; }
+  86%, 100% { inset-inline-start: 120%; }
+}
+
+/* الشرائح والوسوم */
+.chip, .pill {
+  border: 1px solid var(--z-line);
+  background: color-mix(in srgb, var(--z-text) 6%, transparent);
+  border-radius: 999px;
+  transition: transform 0.25s var(--z-ease), border-color 0.25s var(--z-ease);
+}
+.chip:active, .pill:active { transform: scale(0.95); border-color: color-mix(in srgb, var(--z-accent) 60%, transparent); }
+
+/* شيت الطلب */
+.sheet {
+  border-radius: 26px 26px 0 0;
+  border: 1px solid var(--z-line);
+  background: color-mix(in srgb, var(--z-bg-2) 96%, transparent);
+  box-shadow: 0 -30px 60px -30px rgba(0, 0, 0, 0.9);
+  animation: z-sheet 0.42s var(--z-ease) both;
+}
+@keyframes z-sheet {
+  from { transform: translateY(28px); opacity: 0.4; }
+  to   { transform: none; opacity: 1; }
+}
+.sheet-handle {
+  width: 46px; height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--z-text) 30%, transparent);
+  margin: 10px auto 4px;
+}
+
+/* حقول الإدخال */
+textarea, input, select {
+  background: color-mix(in srgb, var(--z-text) 5%, transparent);
+  border: 1px solid var(--z-line);
+  border-radius: 16px;
+  color: var(--z-text);
+  transition: border-color 0.25s var(--z-ease), box-shadow 0.25s var(--z-ease);
+}
+textarea:focus, input:focus, select:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--z-accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--z-accent) 22%, transparent);
+}
+
+/* توست */
+.toast {
+  border-radius: 16px;
+  border: 1px solid var(--z-line);
+  background: color-mix(in srgb, var(--z-bg-2) 92%, transparent);
+  backdrop-filter: blur(16px);
+  animation: z-rise 0.35s var(--z-ease) both;
+}
+
+/* هيكل تحميل لامع */
+.skeleton {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--z-text) 6%, transparent), color-mix(in srgb, var(--z-text) 14%, transparent), color-mix(in srgb, var(--z-text) 6%, transparent));
+  background-size: 220% 100%;
+  animation: z-shimmer 1.4s linear infinite;
+  border-radius: 12px;
+}
+@keyframes z-shimmer {
+  from { background-position: 120% 0; }
+  to   { background-position: -120% 0; }
+}
+
+/* احترام تفضيل تقليل الحركة */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
