@@ -236,11 +236,11 @@ async def _mini_preview(request: web.Request) -> web.Response:
         "w.MainButton=w.MainButton||{setParams:function(){},show:function(){},"
         "hide:function(){},onClick:function(){}};})();</script>"
     ) % (json.dumps(init_data), json.dumps(user, ensure_ascii=False))
-    anchor = '<script src="https://telegram.org/js/telegram-web-app.js"></script>'
-    if anchor in page:
-        page = page.replace(anchor, anchor + stub, 1)
+    # آخر الـ body: بيتنفّذ بعد SDK (اللي بيعمل override) وقبل app.js المؤجّل.
+    if "</body>" in page:
+        page = page.replace("</body>", stub + "</body>", 1)
     else:
-        page = page.replace("<head>", "<head>" + stub, 1)
+        page = page + stub
     return web.Response(text=page, content_type="text/html", charset="utf-8")
 
 
