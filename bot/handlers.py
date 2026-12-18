@@ -349,7 +349,9 @@ async def cmd_start(
     else:
         fresh = await db.get_user(from_user.id) or user
         text = (
-            f"يا هلا {name} 👋\n🔋 رصيدك: <b>{fresh['credits']}</b> رسالة.\n\n"
+            f"يا هلا {name} 👋\n🔋 رصيدك: <b>"
+            + ("♾️ غير محدود (أدمن)" if _is_admin(from_user.id, config) else f"{fresh['credits']} رسالة")
+            + "</b>\n\n"
             + _short_help()
         )
     await message.answer(text, reply_markup=_main_menu(from_user.id, config, runtime))
@@ -380,8 +382,9 @@ async def cmd_credits(message: Message, bot: Bot, config: Config, db: Database, 
         return
     fresh = await db.get_user(user["user_id"]) or user
     costs = costs_dict(config.costs)
+    balance = "♾️ غير محدود (أدمن)" if _is_admin(user["user_id"], config) else f"{fresh['credits']} رسالة"
     lines = [
-        f"🔋 <b>رصيدك: {fresh['credits']} رسالة</b>",
+        f"🔋 <b>رصيدك: {balance}</b>",
         f"👥 إحالات ناجحة: <b>{fresh['referral_count']}</b>",
         "",
         "<b>تكلفة العمليات:</b>",
