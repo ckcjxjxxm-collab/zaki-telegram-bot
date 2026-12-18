@@ -123,6 +123,9 @@ body::after {
 .tabs {
   position: fixed;
   inset-inline: 12px;
+  height: auto;
+  max-height: 58px;
+  align-items: center;
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: 20;
   display: grid;
@@ -138,6 +141,8 @@ body::after {
 }
 .tab {
   position: relative;
+  height: auto;
+  align-self: center;
   border: 0;
   border-radius: 16px;
   padding: 10px 6px;
