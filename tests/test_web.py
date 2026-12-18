@@ -197,6 +197,7 @@ async def main() -> None:
             resp, data = await get_json("/")
             ok(resp.status == 200 and data["ok"] and data["version"] == "2.0", "الصفحة الرئيسية")
             resp, data = await get_json("/healthz")
+            ok(data.get("providers", {}).get("total") is not None, "/healthz فيه حالة المزوّدين")
             ok(resp.status == 200 and data["ok"], "/healthz")
 
             resp, body = await get("/app/")

@@ -157,7 +157,38 @@ async def _index(request: web.Request) -> web.Response:
 
 
 async def _healthz(request: web.Request) -> web.Response:
-    return web.json_response({"ok": True})
+    """فحص صحة الخدمة: المزوّدين المتاحين وآخر تحديث وصل للبوت."""
+    ai = request.app["ai"]
+    runtime: dict = request.app["runtime"]
+    db: Database = request.app["db"]
+    try:
+        users = await db.stats()
+        users_count = users.get("users", 0)
+        messages = users.get("messages", 0)
+    except Exception:  # noqa: BLE001 - الفحص ميفشلش بسبب قاعدة البيانات
+        users_count = messages = None
+    status = ai.status()
+    return web.json_response(
+        {
+            "ok": True,
+            "service": "tg-ai-bot",
+            "version": "2.1",
+            "bot": runtime.get("bot_username") or "",
+            "providers": {
+                "total": len(status),
+                "ready": sum(1 for item in status if item.get("state") == "ready"),
+                "keyless": sum(1 for item in status if item.get("keyless")),
+                "vision": any(item.get("supports_vision") for item in status),
+            },
+            "updates": {
+                "count": runtime.get("update_count", 0),
+                "last_at": runtime.get("last_update_at", ""),
+                "last_reply_ok": runtime.get("last_reply_ok", None),
+            },
+            "users": users_count,
+            "messages": messages,
+        }
+    )
 
 
 async def _preview(request: web.Request) -> web.Response:

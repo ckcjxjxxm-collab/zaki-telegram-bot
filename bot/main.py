@@ -59,6 +59,20 @@ def build_runtime(config: Config, pool: AIPool) -> tuple[Bot, Dispatcher, Databa
     dispatcher["limiter"] = limiter
     dispatcher["runtime"] = runtime
     dispatcher.include_router(handlers.router)
+
+    @dispatcher.update.outer_middleware()
+    async def _count_updates(handler, event, data):
+        """يعدّ التحديثات اللي وصلت (بيتعرض في /healthz) — مش بيغيّر أي سلوك."""
+        import datetime as _dt
+
+        runtime["update_count"] = int(runtime.get("update_count", 0)) + 1
+        runtime["last_update_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat(
+            timespec="seconds"
+        )
+        result = await handler(event, data)
+        runtime["last_reply_ok"] = True
+        return result
+
     return bot, dispatcher, db
 
 
