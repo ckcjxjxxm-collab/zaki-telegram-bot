@@ -237,6 +237,26 @@ async def _mini_preview(request: web.Request) -> web.Response:
         "hide:function(){},onClick:function(){}};})();</script>"
     ) % (json.dumps(init_data), json.dumps(user, ensure_ascii=False))
     # آخر الـ body: بيتنفّذ بعد SDK (اللي بيعمل override) وقبل app.js المؤجّل.
+    # بنستبدل window.Telegram بالكامل لأن SDK بيعرّف WebApp بـ getter فالكتابة عليه بتضيع.
+    stub = (
+        "<script>(function(){var w={initData:%s,initDataUnsafe:{user:%s},"
+        "colorScheme:'dark',themeParams:{},platform:'web',version:'7.10',"
+        "isExpanded:true,viewportHeight:800,viewportStableHeight:800};"
+        "['ready','expand','close','onEvent','offEvent','setHeaderColor',"
+        "'setBackgroundColor','enableClosingConfirmation','disableVerticalSwipes',"
+        "'disableVerticalSwipes','showPopup','hidePopup','requestWriteAccess',"
+        "'openTelegramLink','openLink','switchInlineQuery','showAlert','showConfirm'"
+        "].forEach(function(k){w[k]=function(){};});"
+        "w.HapticFeedback={impactOccurred:function(){},notificationOccurred:function(){},"
+        "selectionChanged:function(){}};"
+        "w.MainButton={setParams:function(){return w.MainButton;},show:function(){},"
+        "hide:function(){},onClick:function(){},offClick:function(){},setText:function(){}};"
+        "w.BackButton={show:function(){},hide:function(){},onClick:function(){}};"
+        "w.initDataUnsafe.start_param='';"
+        "var obj={WebApp:w,Utils:{urlSafeDecode:function(v){return v;}}};"
+        "try{Object.defineProperty(window,'Telegram',{value:obj,configurable:true,"
+        "writable:true,enumerable:true});}catch(e){window.Telegram=obj;}})();</script>"
+    ) % (json.dumps(init_data), json.dumps(user, ensure_ascii=False))
     if "</body>" in page:
         page = page.replace("</body>", stub + "</body>", 1)
     else:
