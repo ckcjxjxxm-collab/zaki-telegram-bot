@@ -253,3 +253,21 @@ textarea:focus, input:focus, select:focus {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* على الشاشات الكبيرة (بريفيو على اللابتوب): نحبس التطبيق في
+   عمود بعرض موبايل في النص، زي ما بيظهر جوه تيليجرام بالظبط. */
+@media (min-width: 560px) {
+  html { background: #05070f; }
+  body {
+    max-width: 430px;
+    margin-inline: auto;
+    min-height: 100vh;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 40px 120px -40px rgba(0, 0, 0, 0.9);
+  }
+  .tabs {
+    inset-inline: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(406px, 92vw);
+  }
+}
