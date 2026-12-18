@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#070b18">
+  <title>ذكي — مركز التحكم</title>
+  <link rel="icon" href="/app/static/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app/static/style.css?v=1">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/app/static/app.js?v=1" defer></script>
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+  </div>
+
+  <div id="app" class="shell">
+    <!-- حالة التحميل -->
+    <section id="state-loading" class="center-state">
+      <div class="loader-logo">
+        <img src="/app/static/logo.svg" alt="ذكي" width="84" height="84">
+      </div>
+      <p class="muted">جاري تجهيز مركز التحكم…</p>
+    </section>
+
+    <!-- مش مفتوح من تيليجرام -->
+    <section id="state-blocked" class="center-state hidden">
+      <img src="/app/static/logo.svg" alt="ذكي" width="96" height="96" class="blocked-logo">
+      <h2>افتح التطبيق من جوه تيليجرام</h2>
+      <p id="blocked-text" class="muted">
+        التطبيق ده بيشتغل جوه بوت «ذكي» على تيليجرام عشان يتحقق من حسابك بأمان.
+        ارجع للبوت واضغط زر «📱 افتح تطبيق ذكي» أو زر القائمة.
+      </p>
+    </section>
+
+    <!-- المحتوى -->
+    <div id="content" class="hidden">
+      <header class="topbar">
+        <div class="brand">
+          <img src="/app/static/logo.svg" alt="ذكي" width="44" height="44">
+          <div class="brand-text">
+            <strong>ذكي</strong>
+            <span>مساعدك الذكي</span>
+          </div>
+        </div>
+        <button id="refresh-btn" class="icon-btn" type="button" aria-label="تحديث">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </header>
+
+      <!-- بطاقة الرصيد -->
+      <section class="hero card">
+        <div class="hero-halo" aria-hidden="true"></div>
+        <div class="hero-head">
+          <div>
+            <p class="eyebrow" id="greeting">أهلًا بيك 👋</p>
+            <h1 class="hero-name" id="user-name">—</h1>
+          </div>
+          <span id="admin-badge" class="badge badge-gold hidden">⭐ أدمن</span>
+        </div>
+
+        <div class="credits-row">
+          <div class="ring-wrap" aria-hidden="true">
+            <svg class="ring" viewBox="0 0 120 120">
+              <defs>
+                <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#a78bfa"/>
+                  <stop offset="0.55" stop-color="#60a5fa"/>
+                  <stop offset="1" stop-color="#22d3ee"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-track" cx="60" cy="60" r="50"/>
+              <circle id="ring-progress" class="ring-progress" cx="60" cy="60" r="50"/>
+            </svg>
+            <div class="ring-center">
+              <b id="credits-num">0</b>
+              <span>رسالة</span>
+            </div>
+          </div>
+          <div class="credits-meta">
+            <p class="credits-label">رصيدك الحالي</p>
+            <p class="muted small">استخدمت <b id="used-total">0</b> رسالة لحد دلوقتي</p>
+            <p class="muted small">🎁 كل صاحب تدعوه: <b>+<span id="reward-inline">20</span></b> رسالة</p>
+            <button class="chip chip-accent" id="hero-invite-btn" type="button">زوّد رصيدك</button>
+          </div>
+        </div>
+
+        <div id="channel-banner" class="channel-banner hidden">
+          <span>📢 لازم تكون مشترك في قناة البوت علشان تستخدمه.</span>
+          <a id="channel-link" class="chip chip-light" href="#" target="_blank" rel="noopener">اشترك الآن</a>
+        </div>
+      </section>
+
+      <!-- التابات -->
+      <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
+        <button class="tab active" type="button" role="tab" data-tab="home" aria-selected="true">🏠 الرئيسية</button>
+        <button class="tab" type="button" role="tab" data-tab="facts" aria-selected="false">🧠 الذاكرة</button>
+        <button class="tab" type="button" role="tab" data-tab="projects" aria-selected="false">📁 أعمالي</button>
+        <button class="tab" type="button" role="tab" data-tab="invite" aria-selected="false">🎁 الدعوات</button>
+      </nav>
+
+      <main>
+        <!-- الرئيسية -->
+        <section id="tab-home" class="tab-panel" role="tabpanel">
+          <div class="card ask-card">
+            <div class="card-title-row">
+              <h3>اسأل ذكي</h3>
+              <span class="pill">💬 محادثة فورية</span>
+            </div>
+            <p class="muted small">اكتب سؤالك وهيتحول للبوت على طول مع الرد داخل الشات.</p>
+            <div class="composer">
+              <textarea id="ask-input" rows="2" maxlength="1500" placeholder="مثال: اشرح لي الفرق بين الذكاء الاصطناعي والتعلم الآلي ببساطة…"></textarea>
+              <button id="ask-send" class="send-btn" type="button" aria-label="إرسال">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+              </button>
+            </div>
+            <p class="cost-hint">التكلفة: <b id="cost-chat">1</b> رسالة</p>
+          </div>
+
+          <div class="section-head">
+            <h3>اصنع حاجة جديدة ✨</h3>
+            <span class="muted small">البوت يبنيها في ثواني</span>
+          </div>
+          <div class="makers">
+            <button class="maker maker-violet" type="button" data-maker="app">
+              <span class="maker-icon">📱</span>
+              <strong>ميني أب</strong>
+              <small>تطبيق ويب كامل</small>
+              <span class="maker-cost">4 رسائل</span>
+            </button>
+            <button class="maker maker-cyan" type="button" data-maker="bot">
+              <span class="maker-icon">🤖</span>
+              <strong>بوت تيليجرام</strong>
+              <small>كود aiogram كامل</small>
+              <span class="maker-cost">4 رسائل</span>
+            </button>
+            <button class="maker maker-amber" type="button" data-maker="file">
+              <span class="maker-icon">📄</span>
+              <strong>ملف جاهز</strong>
+              <small>JSON · MD · كود…</small>
+              <span class="maker-cost">2 رسالة</span>
+            </button>
+          </div>
+
+          <div class="card tips-card">
+            <h3>جرّب تقول للبوت</h3>
+            <div class="chips-wrap">
+              <button class="chip" type="button" data-suggest="ملخص سريع لأهم أخبار التقنية النهارده">📰 ملخص أخبار التقنية</button>
+              <button class="chip" type="button" data-suggest="اكتب لي خطة مذاكرة رياضيات لطلاب الثانوية العامة لمدة أسبوع">📚 خطة مذاكرة</button>
+              <button class="chip" type="button" data-suggest="راجع الكود ده وصلح الأخطاء: ">🐞 راجع كود</button>
+              <button class="chip" type="button" data-suggest="ترجم النص ده للإنجليزي: ">🌍 ترجمة</button>
+            </div>
+          </div>
+
+          <div class="card costs-card">
+            <div class="card-title-row">
+              <h3>تكلفة العمليات</h3>
+              <span class="pill">🔋 بالرسائل</span>
+            </div>
+            <ul id="cost-list" class="cost-list"></ul>
+            <p class="muted small">ابعت صورة أو ملف للبوت في الشات — هيقراه ويحلله ويخصم التكلفة المناسبة.</p>
+          </div>
+        </section>
+
+        <!-- الذاكرة -->
+        <section id="tab-facts" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>🧠 ذاكرة ذكي عنك</h3>
+              <span class="pill" id="facts-count-pill">0</span>
+            </div>
+            <p class="muted small">أي حاجة تضيفها هنا البوت هيفتكرها في محادثاته الجاية.</p>
+            <div class="inline-form">
+              <input id="fact-input" type="text" maxlength="500" placeholder="مثال: أنا اسمي أحمد وبحب القهوة السادة">
+              <button id="fact-add" class="btn btn-primary" type="button">احفظ</button>
+            </div>
+          </div>
+          <div id="facts-list" class="list"></div>
+          <div id="facts-empty" class="empty hidden">
+            <span>🧠</span>
+            <p>لسه مفيش حاجات محفوظة.<br>ضيف أول حقيقة عنك فوق.</p>
+          </div>
+        </section>
+
+        <!-- الأعمال -->
+        <section id="tab-projects" class="tab-panel hidden" role="tabpanel">
+          <div class="section-head">
+            <h3>📁 آخر أعمالك</h3>
+            <span class="muted small" id="projects-count-label"></span>
+          </div>
+          <div id="projects-list" class="list"></div>
+          <div id="projects-empty" class="empty hidden">
+            <span>✨</span>
+            <p>لسه معملتش أي حاجة.<br>ارجع للرئيسية واطلب أول ميني أب أو بوت.</p>
+          </div>
+        </section>
+
+        <!-- الدعوات -->
+        <section id="tab-invite" class="tab-panel hidden" role="tabpanel">
+          <div class="invite-hero">
+            <div class="gift">🎁</div>
+            <p class="invite-kicker">ادعُ صحابك واكسب رسايل</p>
+            <h2 class="invite-big">+<span id="reward-big">20</span> رسالة</h2>
+            <p class="invite-sub">لكل صاحب جديد يشترك ويستخدم البوت</p>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat card">
+              <b id="stat-invited">0</b>
+              <span>صاحب دعوته</span>
+            </div>
+            <div class="stat card">
+              <b id="stat-rewards">0</b>
+              <span>إحالة ناجحة</span>
+            </div>
+            <div class="stat card">
+              <b id="stat-credits">0</b>
+              <span>رصيدك الحالي</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>لينك الدعوة بتاعك</h3>
+            <div class="link-box">
+              <code id="invite-link" dir="ltr">—</code>
+              <button id="copy-link" class="icon-btn" type="button" aria-label="نسخ اللينك">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+            </div>
+            <button id="share-btn" class="btn btn-primary btn-wide" type="button">📤 شارك اللينك مع صحابك</button>
+          </div>
+
+          <div class="card steps-card">
+            <h3>بيتحسب إزاي؟</h3>
+            <ol class="steps">
+              <li><b>ابعت اللينك</b> لأصحابك على تيليجرام أو واتساب.</li>
+              <li><b>صاحبك يبدأ البوت</b> من اللينك ويشترك في القناة (لو مطلوبة).</li>
+              <li><b>يعمل أول عملية ناجحة</b> (سؤال أو صورة أو بناء تطبيق).</li>
+              <li><b>+<span class="reward-inline">20</span> رسالة</b> تنزل في رصيدك فورًا! 🎉</li>
+            </ol>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <img src="/app/static/logo.svg" alt="" width="18" height="18">
+        <span>ذكي · مساعد ذكاء اصطناعي — كل حاجة بتتم جوه تيليجرام</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- نافذة الطلب السريع -->
+  <div id="sheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="sheet-title">اطلب من ذكي</h3>
+        <button id="sheet-close" class="icon-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="sheet-hint" class="muted small"></p>
+      <textarea id="sheet-input" rows="4" maxlength="1500" placeholder="اكتب الوصف هنا…"></textarea>
+      <div id="sheet-suggestions" class="chips-wrap"></div>
+      <button id="sheet-send" class="btn btn-primary btn-wide" type="button">🚀 ابعت الطلب للبوت</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

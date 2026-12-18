@@ -1,0 +1,178 @@
+"""نقطة التشغيل.
+
+وضعين:
+  * webhook (الافتراضي لما PUBLIC_URL موجود): سيرفر واحد = ويبهوك تيليجرام +
+    معاينة + التطبيق المصغّر + لوحة الأدمن. ده اللي بيتشغّل على الاستضافة.
+  * polling (لما مفيش دومين): البوت بيجيب التحديثات بنفسه. مناسب للتشغيل
+    المحلي والتجربة السريعة.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+import httpx
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import MenuButtonWebApp, WebAppInfo
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler
+from aiohttp import web
+
+from . import handlers, web_routes
+from .ai import AIPool
+from .config import Config, load_config
+from .db import Database
+from .providers import load_provider_configs
+from .ratelimit import RateLimiter
+
+logger = logging.getLogger(__name__)
+
+
+def build_pool(config: Config) -> AIPool:
+    providers = load_provider_configs(config.providers_file, default_max_tokens=config.ai_max_tokens)
+    if not providers:
+        raise SystemExit(
+            "مفيش مزوّد ذكاء اصطناعي متاح.\n"
+            "الكتالوج المدمج لازم يوفّر مزوّدين بدون مفتاح؛ لو كله متعطّل شوف "
+            "PROVIDERS_DISABLED، أو املأ AI_API_KEY أو providers.json."
+        )
+    return AIPool(providers)
+
+
+def build_runtime(config: Config, pool: AIPool) -> tuple[Bot, Dispatcher, Database]:
+    db = Database(config.db_path)
+    limiter = RateLimiter(config.rate_per_min, config.rate_per_day)
+    runtime: dict = {"bot_username": config.bot_username}
+
+    bot = Bot(
+        config.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    dispatcher = Dispatcher(storage=MemoryStorage())
+    dispatcher["config"] = config
+    dispatcher["db"] = db
+    dispatcher["ai"] = pool
+    dispatcher["limiter"] = limiter
+    dispatcher["runtime"] = runtime
+    dispatcher.include_router(handlers.router)
+    return bot, dispatcher, db
+
+
+def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
+    pool = pool or build_pool(config)
+    bot, dispatcher, db = build_runtime(config, pool)
+    runtime = dispatcher["runtime"]
+
+    app = web.Application()
+    app["dispatcher"] = dispatcher
+    web_routes.setup_web_routes(app, config, db, pool, bot, runtime)
+
+    SimpleRequestHandler(
+        dispatcher=dispatcher,
+        bot=bot,
+        secret_token=config.webhook_secret,
+    ).register(app, path=config.webhook_path)
+
+    keepalive: dict = {}
+
+    async def keepalive_loop(url: str, minutes: int) -> None:
+        """بينبّه البوت نفسه كل شوية عشان الاستضافة المجانية متوقفوش (spin-down)."""
+        interval = max(60, minutes * 60)
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    await client.get(f"{url}/healthz")
+            except Exception as exc:  # noqa: BLE001 - تنبيه بس
+                logger.warning("self-ping فشل: %s", exc)
+
+    async def on_startup(_: web.Application) -> None:
+        await db.connect()
+        try:
+            me = await bot.get_me()
+            runtime["bot_username"] = me.username or config.bot_username
+        except Exception as exc:
+            logger.warning("تعذر جلب بيانات البوت (getMe): %s", exc)
+        await bot.set_webhook(
+            url=config.webhook_url,
+            secret_token=config.webhook_secret,
+            drop_pending_updates=True,
+            allowed_updates=dispatcher.resolve_used_update_types(),
+        )
+        if config.public_url.startswith("https://"):
+            try:
+                await bot.set_chat_menu_button(
+                    menu_button=MenuButtonWebApp(
+                        text="تطبيق ذكي",
+                        web_app=WebAppInfo(url=config.mini_app_url),
+                    )
+                )
+            except Exception as exc:
+                logger.warning("تعذر ضبط زر القائمة للتطبيق المصغّر: %s", exc)
+        if config.keepalive_minutes and config.public_url.startswith("http"):
+            keepalive["task"] = asyncio.create_task(
+                keepalive_loop(config.public_url, config.keepalive_minutes)
+            )
+            logger.info("self-ping كل %d دقيقة مفعّل", config.keepalive_minutes)
+        logger.info(
+            "البوت شغال (webhook) | %s | المزوّدين: %d | @%s",
+            config.webhook_url,
+            pool.provider_count,
+            runtime.get("bot_username") or "-",
+        )
+
+    async def on_cleanup(_: web.Application) -> None:
+        task = keepalive.get("task")
+        if task is not None:
+            task.cancel()
+        await pool.close()
+        await db.close()
+        await bot.session.close()
+
+    app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
+    return app
+
+
+async def run_polling(config: Config, pool: AIPool | None = None) -> None:
+    pool = pool or build_pool(config)
+    bot, dispatcher, db = build_runtime(config, pool)
+    runtime = dispatcher["runtime"]
+    await db.connect()
+    try:
+        me = await bot.get_me()
+        runtime["bot_username"] = me.username or config.bot_username
+        await bot.delete_webhook(drop_pending_updates=True)
+        logger.info(
+            "البوت شغال (polling) | المزوّدين: %d | @%s",
+            pool.provider_count,
+            runtime.get("bot_username") or "-",
+        )
+        await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())
+    finally:
+        await pool.close()
+        await db.close()
+        await bot.session.close()
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    config = load_config()
+    if config.mode == "polling":
+        asyncio.run(run_polling(config))
+    else:
+        web.run_app(create_app(config), host=config.host, port=config.port, print=None)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

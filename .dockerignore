@@ -1,0 +1,11 @@
+.git
+.env
+providers.json
+data/
+workspace/
+*.db
+__pycache__/
+*.pyc
+.venv/
+venv/
+tests/

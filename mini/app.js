@@ -1,0 +1,626 @@
+/* ═══════════════════════════════════════════════════════════
+   ذكي — منطق التطبيق المصغّر (Mini App)
+   المصادقة: X-Telegram-Init-Data (يتحقق منه السيرفر)
+   الإرسال للبوت: Telegram.WebApp.sendData(JSON)
+   ═══════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    me: null,
+    facts: [],
+    projects: [],
+    loaded: { facts: false, projects: false },
+    activeTab: "home",
+    sheetType: "app",
+    busy: false,
+  };
+
+  const MAKER_META = {
+    app: {
+      title: "📱 اطلب ميني أب جديد",
+      hint: "اوصف التطبيق اللي عايزه بالتفصيل: الوظائف، الشكل، وأي حسابات أو أدوات. ذكي هيبني ملف HTML كامل بمعاينة ولينك.",
+      placeholder: "مثال: تطبيق آلة حاسبة للراتب المصري بيحسب الضرايب والتأمينات ويعرض النتيجة برسم بسيط…",
+      suggestions: [
+        "آلة حاسبة للراتب المصري بالضرايب والتأمينات",
+        "سبحة إلكترونية بتصميم أنيق وعدّاد وأذكار",
+        "قائمة مهام يومية مع حفظ تلقائي",
+        "حاسبة تقسيمة فاتورة الأكل بين الأصحاب",
+      ],
+    },
+    bot: {
+      title: "🤖 اطلب بوت تيليجرام جديد",
+      hint: "اوصف البوت: بيعمل إيه؟ بيرد إزاي؟ محتاج أوامر إيه؟ هيرجعلك كود Python كامل (aiogram 3).",
+      placeholder: "مثال: بوت لإدارة حجز مواعيد عيادة، بيعرض الأوقات المتاحة ويأكد الحجز…",
+      suggestions: [
+        "بوت رد تلقائي على العملاء بردود جاهزة",
+        "بوت ألعاب أسئلة وثقافة مع نقاط",
+        "بوت حفظ ملاحظات ومهام بأوامر",
+        "بوت يرسل رسالة ترحيب لأي عضو جديد",
+      ],
+    },
+    file: {
+      title: "📄 اطلب ملف جاهز",
+      hint: "اوصف الملف المطلوب: النوع والمحتوى. ممكن JSON أو CSV أو كود أو تقرير Markdown.",
+      placeholder: "مثال: ملف JSON فيه 20 سؤال ثقافة عامة مع الإجابات والاختيارات…",
+      suggestions: [
+        "ملف JSON فيه 10 أسئلة ثقافية وإجاباتها",
+        "ملف CSV بمصاريف شهرية نموذجية",
+        "ملف HTML لصفحة هبوط لقهوة مختصة",
+        "ملف Markdown لخطة مذاكرة أسبوعية",
+      ],
+    },
+    ask: {
+      title: "💬 اسأل ذكي",
+      hint: "اكتب سؤالك وهيتحول للشات على طول.",
+      placeholder: "اكتب سؤالك…",
+      suggestions: [],
+    },
+  };
+
+  const KIND_META = {
+    app: { label: "ميني أب", cls: "kind-app", icon: "📱" },
+    bot: { label: "بوت", cls: "kind-bot", icon: "🤖" },
+    file: { label: "ملف", cls: "kind-file", icon: "📄" },
+  };
+
+  // ────────────────────────── أدوات ──────────────────────────
+
+  let toastTimer = null;
+  function toast(text, isError) {
+    const node = $("toast");
+    if (!node) return;
+    node.textContent = text;
+    node.classList.toggle("err", Boolean(isError));
+    node.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove("show"), 2600);
+  }
+
+  function setText(id, value) {
+    const node = $(id);
+    if (node) node.textContent = String(value);
+  }
+
+  function formatDate(iso) {
+    if (!iso) return "";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    try {
+      return date.toLocaleDateString("ar-EG", { month: "short", day: "numeric" });
+    } catch (err) {
+      return iso.slice(0, 10);
+    }
+  }
+
+  async function api(path, options) {
+    const opts = options || {};
+    const headers = Object.assign(
+      { "X-Telegram-Init-Data": (tg && tg.initData) || "" },
+      opts.headers || {}
+    );
+    if (opts.body) headers["Content-Type"] = "application/json";
+    const res = await fetch(path, {
+      method: opts.method || "GET",
+      headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      cache: "no-store",
+    });
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (err) {
+      data = null;
+    }
+    if (!res.ok) {
+      const message = (data && data.error) || "حصلت مشكلة في الاتصال بالسيرفر.";
+      const error = new Error(message);
+      error.status = res.status;
+      throw error;
+    }
+    return data || {};
+  }
+
+  function showBlocked(message) {
+    $("state-loading").classList.add("hidden");
+    $("content").classList.add("hidden");
+    $("state-blocked").classList.remove("hidden");
+    if (message) setText("blocked-text", message);
+  }
+
+  function showContent() {
+    $("state-loading").classList.add("hidden");
+    $("state-blocked").classList.add("hidden");
+    $("content").classList.remove("hidden");
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (err) {
+      /* fallback تحت */
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(area);
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function sendToBot(payload) {
+    const raw = JSON.stringify(payload);
+    if (tg && typeof tg.sendData === "function") {
+      tg.sendData(raw);
+      if (typeof tg.close === "function") {
+        setTimeout(() => {
+          try {
+            tg.close();
+          } catch (err) {
+            /* تجاهل */
+          }
+        }, 120);
+      }
+      return true;
+    }
+    toast("افتح التطبيق من جوه تيليجرام عشان تبعت الطلب.", true);
+    return false;
+  }
+
+  // ────────────────────────── الرسم ──────────────────────────
+
+  function renderMe(me) {
+    const name = (me.user && (me.user.first_name || me.user.username)) || "يا صديقي";
+    const greeting = "أهلًا بيك";
+    setText("greeting", greeting + " 👋");
+    setText("user-name", name);
+    setText("credits-num", me.credits);
+    setText("used-total", me.used_total);
+    setText("reward-inline", me.referral_credits);
+    setText("reward-big", me.referral_credits);
+    setText("stat-invited", me.invited_count);
+    setText("stat-rewards", me.referral_count);
+    setText("stat-credits", me.credits);
+    setText("facts-count-pill", me.facts_count);
+    setText("projects-count-label", me.projects_count ? me.projects_count + " عمل" : "");
+    $("admin-badge").classList.toggle("hidden", !me.is_admin);
+
+    // حلقة الرصيد
+    const ring = $("ring-progress");
+    if (ring) {
+      const circumference = 2 * Math.PI * 50;
+      const base = Math.max(me.credits, (me.welcome_credits || 0) + (me.referral_credits || 0), 1);
+      const ratio = Math.max(0.04, Math.min(1, me.credits / base));
+      ring.style.strokeDasharray = String(circumference);
+      ring.style.strokeDashoffset = String(circumference * (1 - ratio));
+    }
+
+    // تكلفة الأسئلة
+    const costs = me.costs || {};
+    setText("cost-chat", costs.chat != null ? costs.chat : 1);
+    const list = $("cost-list");
+    if (list) {
+      list.textContent = "";
+      const order = ["chat", "vision", "file", "app", "bot"];
+      const names = me.action_names || {};
+      order.forEach((key) => {
+        if (costs[key] == null) return;
+        const li = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = names[key] || key;
+        const value = document.createElement("span");
+        value.className = "cost-val";
+        value.textContent = costs[key] + " رسالة";
+        li.appendChild(label);
+        li.appendChild(value);
+        list.appendChild(li);
+      });
+    }
+
+    // تحديث إحصاءات الدعوات في شيتس الماكير
+    document.querySelectorAll(".reward-inline").forEach((node) => {
+      node.textContent = me.referral_credits;
+    });
+
+    // لينك الدعوة
+    setText("invite-link", me.invite_link || "—");
+
+    // بانر القناة
+    const banner = $("channel-banner");
+    const needsChannel = me.channel && me.channel.required && !me.channel.ok;
+    banner.classList.toggle("hidden", !needsChannel);
+    if (needsChannel) {
+      const link = $("channel-link");
+      if (me.channel.url) {
+        link.href = me.channel.url;
+        link.classList.remove("hidden");
+      } else {
+        link.classList.add("hidden");
+      }
+    }
+
+    // زر الأدمن في الفوتر؟ (مش مطلوب هنا)
+  }
+
+  function renderFacts() {
+    const list = $("facts-list");
+    const empty = $("facts-empty");
+    const facts = state.facts || [];
+    list.textContent = "";
+    empty.classList.toggle("hidden", facts.length > 0);
+    setText("facts-count-pill", facts.length);
+    if (state.me) {
+      state.me.facts_count = facts.length;
+      setText("facts-count-pill", facts.length);
+    }
+    facts.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "list-item";
+
+      const text = document.createElement("div");
+      text.className = "fact-text";
+      text.textContent = item.fact;
+
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "del-btn";
+      del.setAttribute("aria-label", "مسح الحقيقة");
+      del.textContent = "🗑️";
+      del.addEventListener("click", () => deleteFact(item));
+
+      row.appendChild(text);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  function renderProjects() {
+    const list = $("projects-list");
+    const empty = $("projects-empty");
+    const projects = state.projects || [];
+    list.textContent = "";
+    empty.classList.toggle("hidden", projects.length > 0);
+    projects.forEach((project) => {
+      const meta = KIND_META[project.kind] || { label: project.kind, cls: "kind-app", icon: "📄" };
+      const card = document.createElement("div");
+      card.className = "list-item project-card";
+
+      const top = document.createElement("div");
+      top.className = "project-top";
+      const badge = document.createElement("span");
+      badge.className = "kind " + meta.cls;
+      badge.textContent = meta.icon + " " + meta.label;
+      const date = document.createElement("span");
+      date.className = "project-date";
+      date.textContent = formatDate(project.created_at);
+      top.appendChild(badge);
+      top.appendChild(date);
+
+      const title = document.createElement("div");
+      title.className = "project-title";
+      title.textContent = project.title || "بدون عنوان";
+
+      const metaRow = document.createElement("div");
+      metaRow.className = "project-meta";
+      const file = document.createElement("code");
+      file.textContent = project.filename || "";
+      metaRow.appendChild(file);
+
+      if (project.kind === "app" && project.url) {
+        const open = document.createElement("a");
+        open.className = "project-open";
+        open.href = project.url;
+        open.target = "_blank";
+        open.rel = "noopener";
+        open.textContent = "👁️ معاينة";
+        metaRow.appendChild(open);
+      }
+
+      card.appendChild(top);
+      card.appendChild(title);
+      card.appendChild(metaRow);
+      list.appendChild(card);
+    });
+  }
+
+  // ────────────────────────── جلب البيانات ──────────────────────────
+
+  async function loadMe() {
+    const me = await api("/api/me");
+    state.me = me;
+    renderMe(me);
+    return me;
+  }
+
+  async function loadFacts(force) {
+    if (state.loaded.facts && !force) return;
+    const data = await api("/api/me/facts");
+    state.facts = data.facts || [];
+    state.loaded.facts = true;
+    renderFacts();
+  }
+
+  async function loadProjects(force) {
+    if (state.loaded.projects && !force) return;
+    const data = await api("/api/me/projects");
+    state.projects = data.projects || [];
+    state.loaded.projects = true;
+    renderProjects();
+  }
+
+  async function deleteFact(item) {
+    const ok =
+      tg && typeof tg.showConfirm === "function"
+        ? await new Promise((resolve) => tg.showConfirm("أمسح الحقيقة دي من ذاكرة البوت؟", resolve))
+        : window.confirm("أمسح الحقيقة دي من ذاكرة البوت؟");
+    if (!ok) return;
+    try {
+      await api("/api/me/facts/" + encodeURIComponent(item.id), { method: "DELETE" });
+      state.facts = state.facts.filter((row) => row.id !== item.id);
+      renderFacts();
+      if (state.me) {
+        state.me.facts_count = state.facts.length;
+        setText("facts-count-pill", state.facts.length);
+      }
+      toast("اتمسحت الحقيقة 🧹");
+    } catch (err) {
+      toast(err.message || "مش قادر أمسح الحقيقة.", true);
+    }
+  }
+
+  async function addFact() {
+    const input = $("fact-input");
+    const fact = (input.value || "").trim();
+    if (!fact) {
+      toast("اكتب الحاجة اللي تحب أفتكرها الأول.", true);
+      input.focus();
+      return;
+    }
+    const btn = $("fact-add");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/me/facts", { method: "POST", body: { fact } });
+      input.value = "";
+      state.facts.unshift({ id: res.id, fact });
+      renderFacts();
+      toast("اتحفظت في الذاكرة 🧠");
+    } catch (err) {
+      toast(err.message || "مش قادر أحفظ الحقيقة.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function refreshAll(showToast) {
+    if (state.busy) return;
+    state.busy = true;
+    const btn = $("refresh-btn");
+    if (btn) btn.classList.add("spinning");
+    try {
+      await loadMe();
+      state.loaded.facts = false;
+      state.loaded.projects = false;
+      if (state.activeTab === "facts") await loadFacts(true);
+      if (state.activeTab === "projects") await loadProjects(true);
+      if (showToast) toast("تم التحديث ✨");
+    } catch (err) {
+      handleError(err);
+    } finally {
+      state.busy = false;
+      if (btn) btn.classList.remove("spinning");
+    }
+  }
+
+  function handleError(err) {
+    if (err && err.status === 401) {
+      showBlocked("افتح التطبيق من جوه بوت «ذكي» على تيليجرام عشان أتأكد من حسابك.");
+      return;
+    }
+    if (err && err.status === 403) {
+      showBlocked(err.message || "حسابك موقوف.");
+      return;
+    }
+    toast((err && err.message) || "حصلت مشكلة، جرّب تاني.", true);
+  }
+
+  // ────────────────────────── التابات ──────────────────────────
+
+  async function switchTab(name) {
+    state.activeTab = name;
+    document.querySelectorAll(".tab").forEach((tab) => {
+      const active = tab.dataset.tab === name;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("hidden", panel.id !== "tab-" + name);
+    });
+    try {
+      if (name === "facts") await loadFacts(false);
+      if (name === "projects") await loadProjects(false);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  // ────────────────────────── الشيت (الطلب السريع) ──────────────────────────
+
+  function openSheet(type) {
+    const meta = MAKER_META[type] || MAKER_META.app;
+    state.sheetType = type;
+    setText("sheet-title", meta.title);
+    setText("sheet-hint", meta.hint);
+    const input = $("sheet-input");
+    input.value = "";
+    input.placeholder = meta.placeholder;
+    const suggestions = $("sheet-suggestions");
+    suggestions.textContent = "";
+    (meta.suggestions || []).forEach((text) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.textContent = text;
+      chip.addEventListener("click", () => {
+        input.value = text;
+        input.focus();
+      });
+      suggestions.appendChild(chip);
+    });
+    $("sheet").classList.remove("hidden");
+    setTimeout(() => input.focus(), 60);
+  }
+
+  function closeSheet() {
+    $("sheet").classList.add("hidden");
+  }
+
+  function submitSheet() {
+    const text = ($("sheet-input").value || "").trim();
+    if (!text) {
+      toast("اكتب وصف الطلب الأول.", true);
+      $("sheet-input").focus();
+      return;
+    }
+    sendToBot({ type: state.sheetType, text });
+  }
+
+  // ────────────────────────── الأحداث ──────────────────────────
+
+  function bindEvents() {
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+    });
+
+    document.querySelectorAll(".maker").forEach((btn) => {
+      btn.addEventListener("click", () => openSheet(btn.dataset.maker));
+    });
+
+    document.querySelectorAll("[data-suggest]").forEach((chip) => {
+      chip.addEventListener("click", async () => {
+        if (state.activeTab !== "home") await switchTab("home");
+        const input = $("ask-input");
+        input.value = chip.dataset.suggest || "";
+        input.focus();
+        input.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
+    // السؤال الرئيسي
+    const askInput = $("ask-input");
+    const sendAsk = () => {
+      const text = (askInput.value || "").trim();
+      if (!text) {
+        toast("اكتب سؤالك الأول.", true);
+        askInput.focus();
+        return;
+      }
+      sendToBot({ type: "ask", text });
+    };
+    $("ask-send").addEventListener("click", sendAsk);
+    askInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendAsk();
+      }
+    });
+
+    // زر زوّد رصيدك
+    $("hero-invite-btn").addEventListener("click", () => switchTab("invite"));
+
+    // الذاكرة
+    $("fact-add").addEventListener("click", addFact);
+    $("fact-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addFact();
+      }
+    });
+
+    // الدعوات
+    $("copy-link").addEventListener("click", async () => {
+      const link = state.me && state.me.invite_link;
+      if (!link) return;
+      const ok = await copyText(link);
+      toast(ok ? "اتنسخ لينك الدعوة ✅" : "مش قادر أنسخ — اضغط مطولًا على اللينك.", !ok);
+    });
+    $("share-btn").addEventListener("click", async () => {
+      const share = state.me && state.me.share_url;
+      if (!share) return;
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(share);
+      } else {
+        window.open(share, "_blank", "noopener");
+      }
+    });
+
+    // الشيت
+    $("sheet-close").addEventListener("click", closeSheet);
+    $("sheet-send").addEventListener("click", submitSheet);
+    $("sheet").addEventListener("click", (event) => {
+      if (event.target === $("sheet")) closeSheet();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeSheet();
+    });
+
+    // تحديث
+    $("refresh-btn").addEventListener("click", () => refreshAll(true));
+  }
+
+  // ────────────────────────── الإقلاع ──────────────────────────
+
+  async function boot() {
+    if (tg) {
+      try {
+        tg.ready();
+        tg.expand();
+        if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#060913");
+        if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#060913");
+      } catch (err) {
+        /* تجاهل */
+      }
+    }
+
+    if (!tg || !tg.initData) {
+      showBlocked(
+        "التطبيق ده بيشتغل جوه بوت «ذكي» على تيليجرام عشان يتحقق من حسابك بأمان. " +
+          "ارجع للبوت واضغط زر «📱 افتح تطبيق ذكي» أو زر القائمة."
+      );
+      return;
+    }
+
+    bindEvents();
+
+    try {
+      await loadMe();
+    } catch (err) {
+      handleError(err);
+      if (!err || err.status !== 401) {
+        showBlocked("مش قادر أوصل للسيرفر دلوقتي. اقفل التطبيق وجرّب تاني.");
+      }
+      return;
+    }
+
+    showContent();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

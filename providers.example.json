@@ -1,0 +1,25 @@
+{
+  "_ملاحظة": "إعداد صريح اختياري. الأفضل تسيب المفاتيح في البيئة وتستخدم api_key_env. البوت عنده كتالوج مدمج شغال من غير أي مفتاح.",
+  "providers": [
+    {
+      "name": "my-openrouter",
+      "label": "OpenRouter (موديل مخصص)",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "model": "z-ai/glm-5.3:free",
+      "priority": 5,
+      "max_tokens": 8192,
+      "supports_vision": false,
+      "headers": { "X-Title": "Zaki Telegram Bot" }
+    },
+    {
+      "name": "my-keyless",
+      "label": "أي مزوّد بدون مفتاح",
+      "base_url": "https://example.com/v1",
+      "keyless": true,
+      "model": "some-free-model",
+      "priority": 200,
+      "max_tokens": 2048
+    }
+  ]
+}

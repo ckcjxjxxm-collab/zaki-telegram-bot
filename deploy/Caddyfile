@@ -1,0 +1,7 @@
+# استبدل ai.example.com بدومينك الحقيقي (لازم يكون مربوط بـ IP السيرفر)
+# Caddy بيجيب شهادة HTTPS تلقائيًا — تيليجرام بيرفض أي رابط مش HTTPS.
+
+ai.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

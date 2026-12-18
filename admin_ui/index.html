@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b18">
+  <title>ذكي — لوحة الأدمن</title>
+  <link rel="icon" href="/admin/static/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/static/style.css?v=1">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/admin/static/app.js?v=1" defer></script>
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+  </div>
+
+  <div class="shell">
+    <!-- شاشة التحميل -->
+    <section id="state-loading" class="center-state">
+      <img src="/admin/static/logo.svg" alt="ذكي" width="80" height="80" class="float-logo">
+      <p class="muted">جاري فتح لوحة التحكم…</p>
+    </section>
+
+    <!-- شاشة تسجيل الدخول -->
+    <section id="state-login" class="center-state hidden">
+      <img src="/admin/static/logo.svg" alt="ذكي" width="86" height="86" class="float-logo">
+      <h1>🛠️ لوحة أدمن ذكي</h1>
+      <p id="login-reason" class="muted">
+        لو فتحت اللوحة من جوه تيليجرام بحساب أدمن هتدخل تلقائيًا.
+        <br>من المتصفح العادي، دخّل رمز <code>ADMIN_PANEL_TOKEN</code> اللي في <code>.env</code>.
+      </p>
+      <form id="login-form" class="login-form" autocomplete="off">
+        <input id="login-token" type="password" placeholder="رمز لوحة الأدمن" autocomplete="off" spellcheck="false" required>
+        <button type="submit" class="btn btn-primary">دخول</button>
+      </form>
+      <p id="login-error" class="error-text hidden"></p>
+    </section>
+
+    <!-- اللوحة -->
+    <div id="state-panel" class="hidden">
+      <header class="topbar">
+        <div class="brand">
+          <img src="/admin/static/logo.svg" alt="ذكي" width="42" height="42">
+          <div class="brand-text">
+            <strong>لوحة تحكم ذكي</strong>
+            <span>إدارة كاملة للبوت والمستخدمين والذكاء الاصطناعي</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="refresh-btn" class="icon-btn" type="button" aria-label="تحديث" title="تحديث">⟳</button>
+          <button id="logout-btn" class="icon-btn hidden" type="button" aria-label="خروج" title="خروج">⎋</button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="أقسام اللوحة">
+        <button class="tab active" type="button" role="tab" data-tab="overview" aria-selected="true">📊 نظرة عامة</button>
+        <button class="tab" type="button" role="tab" data-tab="users" aria-selected="false">👥 المستخدمين</button>
+        <button class="tab" type="button" role="tab" data-tab="providers" aria-selected="false">🧩 المزوّدين</button>
+        <button class="tab" type="button" role="tab" data-tab="feedback" aria-selected="false">⭐ التقييمات</button>
+        <button class="tab" type="button" role="tab" data-tab="projects" aria-selected="false">📁 المشاريع</button>
+        <button class="tab" type="button" role="tab" data-tab="broadcast" aria-selected="false">📢 إذاعة</button>
+        <button class="tab" type="button" role="tab" data-tab="dataset" aria-selected="false">📚 التدريب</button>
+      </nav>
+
+      <main>
+        <!-- ═══ نظرة عامة ═══ -->
+        <section id="tab-overview" class="tab-panel" role="tabpanel">
+          <div id="overview-stats" class="stats-grid"></div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h3>🧩 حالة المزوّدين</h3>
+              <span class="pill" id="providers-pill">—</span>
+            </div>
+            <div id="overview-providers" class="mini-list"></div>
+            <button class="btn btn-ghost btn-wide" type="button" data-goto="providers">إدارة المزوّدين ←</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h3>💸 تكلفة العمليات</h3>
+              <span class="pill" id="pricing-pill">—</span>
+            </div>
+            <ul id="overview-costs" class="plain-list"></ul>
+          </div>
+
+          <div class="card">
+            <h3>🏆 أكتر الداعمين</h3>
+            <div id="top-referrers" class="mini-list"></div>
+          </div>
+        </section>
+
+        <!-- ═══ المستخدمين ═══ -->
+        <section id="tab-users" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <h3>🔍 البحث عن مستخدم</h3>
+            <div class="inline-form">
+              <input id="user-search" type="search" placeholder="بالاسم أو @يوزر أو رقم ID…" autocomplete="off">
+              <button id="user-search-btn" class="btn btn-primary" type="button">بحث</button>
+            </div>
+            <p class="muted small" id="users-summary">—</p>
+          </div>
+          <div id="users-list" class="list"></div>
+          <button id="users-more" class="btn btn-ghost btn-wide hidden" type="button">تحميل المزيد</button>
+        </section>
+
+        <!-- ═══ المزوّدين ═══ -->
+        <section id="tab-providers" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>🧩 مزوّدو الذكاء الاصطناعي</h3>
+              <span class="pill" id="providers-vision-pill">—</span>
+            </div>
+            <p class="muted small">
+              البوت بيجرّب المزوّدين بالترتيب، ولو مزوّد فشل بيتوقف مؤقتًا وينقل تلقائيًا لغيره.
+              «إعادة تفعيل» بتصفّر الأخطاء فورًا، و«تعطيل مؤقت» بتوقفه 15 دقيقة.
+            </p>
+          </div>
+          <div id="providers-list" class="list"></div>
+        </section>
+
+        <!-- ═══ التقييمات ═══ -->
+        <section id="tab-feedback" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>⭐ تقييمات الردود</h3>
+              <span class="pill" id="feedback-pill">—</span>
+            </div>
+            <div class="segmented" id="feedback-filters">
+              <button type="button" class="seg active" data-rating="">الكل</button>
+              <button type="button" class="seg" data-rating="1">👍 إيجابي</button>
+              <button type="button" class="seg" data-rating="-1">👎 سلبي</button>
+            </div>
+          </div>
+          <div id="feedback-list" class="list"></div>
+        </section>
+
+        <!-- ═══ المشاريع ═══ -->
+        <section id="tab-projects" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>📁 أحدث المشاريع</h3>
+              <span class="pill" id="projects-pill">—</span>
+            </div>
+            <p class="muted small">ميني أبس، بوتات، وملفات عملها المستخدمين — المعاينة بتشتغل في sandbox بـ CSP صارم.</p>
+          </div>
+          <div id="projects-list" class="list"></div>
+        </section>
+
+        <!-- ═══ الإذاعة ═══ -->
+        <section id="tab-broadcast" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <h3>📢 إرسال رسالة لكل المستخدمين</h3>
+            <p class="muted small">
+              الرسالة بتتبعت لكل المستخدمين غير المحظورين (حتى 5000 مستخدم) على تيليجرام.
+              اكتبها بصيغة HTML لو محتاج: <code>&lt;b&gt;عريض&lt;/b&gt;</code> — وابعت بعد ما تتأكد من النص.
+            </p>
+            <textarea id="broadcast-text" rows="5" maxlength="3500" placeholder="اكتب نص الإذاعة هنا…"></textarea>
+            <div class="broadcast-foot">
+              <span class="muted small"><b id="broadcast-count">0</b> / 3500 حرف</span>
+              <button id="broadcast-send" class="btn btn-primary" type="button">📤 إرسال الإذاعة</button>
+            </div>
+            <p id="broadcast-result" class="result-text hidden"></p>
+          </div>
+        </section>
+
+        <!-- ═══ التدريب ═══ -->
+        <section id="tab-dataset" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>📚 داتاسِت التدريب (Fine-tuning)</h3>
+              <span class="pill" id="dataset-pill">—</span>
+            </div>
+            <p class="muted small">
+              التقييمات الإيجابية 👍 بتتحوّل لملف JSONL بصيغة OpenAI Chat
+              (<code>system / user / assistant</code>) جاهز للتدريب على أي مزوّد يدعم Fine-tuning.
+              التقييمات السلبية 👎 بتبان هنا للمراجعة ومش بتدخل الملف.
+            </p>
+            <button id="dataset-download" class="btn btn-primary btn-wide" type="button">⬇️ تنزيل finetune_dataset.jsonl</button>
+          </div>
+          <div class="card">
+            <h3>إزاي أدرّب البوت؟</h3>
+            <ol class="steps">
+              <li>خلّي المستخدمين يقيّموا الردود بـ 👍 أو 👎 تحت كل رد في البوت.</li>
+              <li>نزّل ملف <code>finetune_dataset.jsonl</code> من هنا.</li>
+              <li>ارفع الملف لأي مزوّد يدعم Fine-tuning (OpenAI / Together / Fireworks / Google…)</li>
+              <li>حدّث <code>model</code> للموديل المدرَّب في <code>providers.json</code> وشغّل البوت.</li>
+            </ol>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <img src="/admin/static/logo.svg" alt="" width="16" height="16">
+        <span>ذكي v2 — لوحة الإدارة</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
