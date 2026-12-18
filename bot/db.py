@@ -63,6 +63,14 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 CREATE INDEX IF NOT EXISTS idx_projects_user ON projects (user_id, id DESC);
 
+CREATE TABLE IF NOT EXISTS prefs (
+    user_id     INTEGER NOT NULL,
+    key         TEXT    NOT NULL,
+    value       TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+
 CREATE TABLE IF NOT EXISTS usage (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     INTEGER NOT NULL,
@@ -406,6 +414,28 @@ class Database:
             tuple(params),
         )
         return [row["fact"] for row in rows]
+
+    # ───────────── تفضيلات المستخدم ─────────────
+
+    async def get_pref(self, user_id: int, key: str, default: str = "") -> str:
+        row = await self._fetchone(
+            "SELECT value FROM prefs WHERE user_id = ? AND key = ?", (int(user_id), str(key))
+        )
+        return str(row["value"]) if row else default
+
+    async def set_pref(self, user_id: int, key: str, value: str) -> None:
+        await self.conn.execute(
+            "INSERT INTO prefs (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (int(user_id), str(key), str(value), _now()),
+        )
+        await self.conn.commit()
+
+    async def delete_pref(self, user_id: int, key: str) -> None:
+        await self.conn.execute(
+            "DELETE FROM prefs WHERE user_id = ? AND key = ?", (int(user_id), str(key))
+        )
+        await self.conn.commit()
 
     # ───────────── المشاريع ─────────────
 

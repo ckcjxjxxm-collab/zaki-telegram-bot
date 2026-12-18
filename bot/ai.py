@@ -129,12 +129,15 @@ class AIPool:
 
     # ───────────── الاختيار ─────────────
 
-    def _ordered(self, require_vision: bool) -> list[_Runtime]:
+    def _ordered(self, require_vision: bool, prefer: str = "") -> list[_Runtime]:
         candidates = [
             item
             for item in self._items
             if not item.disabled and (not require_vision or item.cfg.supports_vision)
         ]
+        if prefer:
+            preferred = [item for item in candidates if item.cfg.name == prefer]
+            candidates = preferred + [item for item in candidates if item.cfg.name != prefer]
         now = time.time()
         ready = [item for item in candidates if item.cooldown_until <= now]
         cooling = sorted(
@@ -181,8 +184,9 @@ class AIPool:
         temperature: float | None = None,
         max_tokens: int | None = None,
         require_vision: bool = False,
+        prefer: str = "",
     ) -> str:
-        order = self._ordered(require_vision)
+        order = self._ordered(require_vision, prefer)
         if not order:
             if require_vision:
                 raise AIError("مفيش موديل بيقرا صور متاح حاليًا. جرّب تاني بعد شوية.")

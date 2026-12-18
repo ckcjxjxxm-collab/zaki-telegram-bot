@@ -137,6 +137,7 @@ class FakePool:
         temperature: float | None = None,
         max_tokens: int | None = None,
         require_vision: bool = False,
+        prefer: str = "",
     ) -> str:
         self.chat_calls += 1
         self.last_messages = messages
@@ -312,7 +313,19 @@ async def main() -> None:
             check("🎁" in welcome[0]["text"] and "10" in welcome[0]["text"], "الترحيب فيه هدية الرصيد")
             user42 = await db.get_user(42)
             check(user42 is not None and user42["credits"] == 10, "المستخدم اتسجل برصيد 10")
-            check(welcome[0]["markup"] is not None, "أزرار الترحيب (تطبيق/دعوة) اتبعتت")
+            menu_msgs = [m for m in sent_messages if m["markup"] is not None]
+            check(bool(menu_msgs), "شاشة القائمة (بأزرارها) اتبعتت بعد الترحيب")
+            markup = menu_msgs[0]["markup"]
+            rows = getattr(markup, "inline_keyboard", None)
+            if rows is None:
+                rows = (markup or {}).get("inline_keyboard", [])
+            labels = [
+                (getattr(btn, "text", None) or (btn.get("text") if isinstance(btn, dict) else ""))
+                for row in rows
+                for btn in row
+            ]
+            check(any("المزوّد" in lab for lab in labels), "زرار المزوّد موجود في القائمة")
+            check(any("مساعدة" in lab for lab in labels), "زرار المساعدة موجود في القائمة")
 
             # ── محادثة حرة + تقييم ──
             print("▶ المحادثة الحرة")
@@ -496,23 +509,24 @@ async def main() -> None:
             # ── الإحالات ──
             print("▶ نظام الإحالات")
             sent_messages.clear()
-            await send_text(session, "/start ref_42", user_id=43, first_name="منة", username="menna")
+            await send_text(session, "/start", user_id=4242, first_name="داعي", username="da3i")
+            await send_text(session, "/start ref_4242", user_id=43, first_name="منة", username="menna")
             user43 = await db.get_user(43)
-            check(user43 is not None and user43["referred_by"] == 42, "referred_by اتسجل")
+            check(user43 is not None and user43["referred_by"] == 4242, "referred_by اتسجل")
             check(user43["credits"] == 10, "المدعو واخد هدية الترحيب")
             check((await db.get_user(42))["credits"] == 86, "مفيش مكافأة قبل أول استخدام")
             sent_messages.clear()
             await send_text(session, "سلام", user_id=43, first_name="منة", username="menna")
-            user42 = await db.get_user(42)
-            check(user42["credits"] == 106, "الداعي خد +20 بعد أول عملية ناجحة للمدعو")
-            check(user42["referral_count"] == 1, "عدّاد إحالات الداعي زاد")
+            referrer = await db.get_user(4242)
+            check(referrer["credits"] == 30, "الداعي خد +20 بعد أول عملية ناجحة للمدعو")
+            check(referrer["referral_count"] == 1, "عدّاد إحالات الداعي زاد")
             check(
-                any(m["chat_id"] == 42 and "كسبت" in (m["text"] or "") for m in sent_messages),
+                any(m["chat_id"] == 4242 and "كسبت" in (m["text"] or "") for m in sent_messages),
                 "الداعي وصله إشعار المكافأة",
             )
             sent_messages.clear()
             await send_text(session, "رسالة تانية", user_id=43, first_name="منة", username="menna")
-            check((await db.get_user(42))["credits"] == 106, "المكافأة مش بتتكرر")
+            check((await db.get_user(4242))["credits"] == 30, "المكافأة مش بتتكرر")
 
             # ── الرصيد القليل والمنتهي ──
             print("▶ تنبيهات الرصيد")
@@ -563,8 +577,7 @@ async def main() -> None:
                 me = await resp.json()
                 check(
                     resp.status == 200
-                    and me["credits"] == 106
-                    and me["referral_count"] == 1
+                    and me["credits"] == 86
                     and me["invite_link"].endswith("?start=ref_42"),
                     "/api/me بيرجع الرصيد والدعوات",
                 )

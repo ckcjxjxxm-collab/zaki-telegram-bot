@@ -13,7 +13,7 @@ from aiogram.enums import ChatAction
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
-from . import accounts, builders, prompts, readers
+from . import accounts, builders, prompts, readers, ui
 from .ai import AIPool, AIError
 from .config import Config
 from .db import Database
@@ -312,6 +312,7 @@ async def cmd_start(
     config: Config,
     db: Database,
     runtime: dict,
+    ai: AIPool,
 ) -> None:
     from_user = message.from_user
     if from_user is None:
@@ -336,25 +337,19 @@ async def cmd_start(
             )
             return
 
-    name = html.escape(from_user.first_name or "يا فندم")
     if is_new:
-        text = (
+        name = html.escape(from_user.first_name or "يا فندم")
+        intro = (
             f"أهلًا بيك {name} 👋\n"
-            "أنا <b>ذكي</b> — مساعد ذكاء اصطناعي بجاوب على أسئلتك، وبابني لك تطبيقات "
-            "وبوتات وملفات، وبفهم الصور والملفات وملفات APK.\n\n"
+            "أنا <b>ذكي</b> — مساعد ذكاء اصطناعي: بجاوب على أسئلتك، بقرا الصور والملفات، "
+            "وبابني لك تطبيقات وبوتات وملفات.\n\n"
             f"🎁 هديتك: <b>{config.welcome_credits} رسالة</b> مجانية.\n"
-            f"وكل صاحب تدعوه وتشتركوا مع بعض تكسب <b>+{config.referral_credits} رسالة</b>.\n\n"
-            + _short_help()
+            f"وكل صاحب تدعوه: <b>+{config.referral_credits} رسالة</b>."
         )
-    else:
-        fresh = await db.get_user(from_user.id) or user
-        text = (
-            f"يا هلا {name} 👋\n🔋 رصيدك: <b>"
-            + ("♾️ غير محدود (أدمن)" if _is_admin(from_user.id, config) else f"{fresh['credits']} رسالة")
-            + "</b>\n\n"
-            + _short_help()
-        )
-    await message.answer(text, reply_markup=_main_menu(from_user.id, config, runtime))
+        await message.answer(intro)
+    fresh = await db.get_user(from_user.id) or user
+    text, markup = await _home_payload(fresh, config, db, ai)
+    await message.answer(text, reply_markup=markup)
 
 
 @router.message(Command("help"))
@@ -363,8 +358,8 @@ async def cmd_help(message: Message, bot: Bot, config: Config, db: Database, run
     if user is None:
         return
     await message.answer(
-        HELP_TEXT.format(reward=config.referral_credits),
-        reply_markup=_main_menu(user["user_id"], config, runtime),
+        ui.help_text(config.referral_credits),
+        reply_markup=ui.help_kb(),
     )
 
 
@@ -509,7 +504,11 @@ async def _do_app(
     await message.answer("⏳ جاري تصميم الميني أب…")
     await _typing(message)
     try:
-        raw = await ai.chat(prompts.miniapp_messages(description), temperature=0.4)
+        raw = await ai.chat(
+            prompts.miniapp_messages(description),
+            temperature=0.4,
+            prefer=await db.get_pref(user["user_id"], "provider"),
+        )
     except AIError as exc:
         await _refund(db, user["user_id"], charge)
         await message.answer("⚠️ " + html.escape(str(exc)))
@@ -551,7 +550,11 @@ async def _do_bot(
     await message.answer("⏳ جاري بناء البوت…")
     await _typing(message)
     try:
-        raw = await ai.chat(prompts.bot_messages(description), temperature=0.3)
+        raw = await ai.chat(
+            prompts.bot_messages(description),
+            temperature=0.3,
+            prefer=await db.get_pref(user["user_id"], "provider"),
+        )
     except AIError as exc:
         await _refund(db, user["user_id"], charge)
         await message.answer("⚠️ " + html.escape(str(exc)))
@@ -595,7 +598,11 @@ async def _do_file(
     await message.answer("⏳ جاري تجهيز الملف…")
     await _typing(message)
     try:
-        raw = await ai.chat(prompts.file_messages(description), temperature=0.3)
+        raw = await ai.chat(
+            prompts.file_messages(description),
+            temperature=0.3,
+            prefer=await db.get_pref(user["user_id"], "provider"),
+        )
     except AIError as exc:
         await _refund(db, user["user_id"], charge)
         await message.answer("⚠️ " + html.escape(str(exc)))
@@ -740,7 +747,9 @@ async def _do_chat(
 
     await _typing(message)
     try:
-        reply = await ai.chat(messages)
+        reply = await ai.chat(
+            messages, prefer=await db.get_pref(user_id, "provider")
+        )
     except AIError as exc:
         await _refund(db, user_id, charge)
         await message.answer("⚠️ " + html.escape(str(exc)))
@@ -805,7 +814,9 @@ async def _do_vision(
     await _typing(message)
     try:
         reply = await ai.chat(
-            prompts.vision_messages(question_text, data_url), require_vision=True
+            prompts.vision_messages(question_text, data_url),
+            require_vision=True,
+            prefer=await db.get_pref(user["user_id"], "provider"),
         )
     except AIError as exc:
         await _refund(db, user["user_id"], charge)
@@ -913,7 +924,9 @@ async def on_document(
     await _typing(message)
     try:
         reply = await ai.chat(
-            prompts.document_messages(filename, text, question), temperature=0.3
+            prompts.document_messages(filename, text, question),
+            temperature=0.3,
+            prefer=await db.get_pref(user["user_id"], "provider"),
         )
     except AIError as exc:
         await _refund(db, user["user_id"], charge)
@@ -968,46 +981,6 @@ async def on_web_app_data(
         await _do_file(message, text, bot=bot, config=config, db=db, ai=ai, user=user, runtime=runtime)
     else:
         await _do_chat(message, text, bot=bot, config=config, db=db, ai=ai, user=user, runtime=runtime)
-
-
-@router.message(F.text.startswith("/"))
-async def cmd_unknown(message: Message, bot: Bot, config: Config, db: Database) -> None:
-    user = await _guard_message(message, bot, config, db)
-    if user is None:
-        return
-    await message.answer("الأمر ده مش معروف. اكتب /help عشان تشوف الأوامر المتاحة.")
-
-
-@router.message(F.text)
-async def on_text(
-    message: Message,
-    bot: Bot,
-    config: Config,
-    db: Database,
-    ai: AIPool,
-    limiter: RateLimiter,
-    runtime: dict,
-) -> None:
-    user = await _guard_message(message, bot, config, db)
-    if user is None or not await _rate_ok(message, user, config, limiter):
-        return
-    await _do_chat(
-        message, (message.text or "")[:4000], bot=bot, config=config, db=db, ai=ai, user=user, runtime=runtime
-    )
-
-
-@router.message()
-async def on_other(message: Message) -> None:
-    await message.answer(
-        "أنا بفهم في النصوص والصور والملفات بس دلوقتي 📝\n"
-        "اكتبلي سؤالك، أو ابعت صورة / ملف PDF / APK / ZIP / نص، أو اكتب /help."
-    )
-
-
-# ────────────────────────── إدارة (أدمن فقط) ──────────────────────────
-
-def _deny_admin(message: Message) -> bool:
-    return message.from_user is None
 
 
 @router.message(Command("admin"))
@@ -1188,3 +1161,182 @@ async def on_ref_info(
             "صاحبك لازم يشترك في القناة (لو مطلوبة) ويعمل أول عملية بنجاح.",
             reply_markup=_main_menu(user["user_id"], config, runtime),
         )
+
+
+# ────────────────────────── واجهة القوائم (inline) ──────────────────────────
+
+async def _home_payload(user: dict, config: Config, db: Database, ai: AIPool) -> tuple[str, object]:
+    """نص الشاشة الرئيسية وأزرارها."""
+    status = ai.status()
+    pref = await db.get_pref(user["user_id"], "provider")
+    if pref:
+        label = next(
+            (str(item.get("label") or item["name"]) for item in status if item["name"] == pref),
+            pref,
+        )
+    else:
+        label = "تلقائي"
+    credits = "♾️ غير محدود" if _is_admin(user["user_id"], config) else str(user.get("credits", 0))
+    text = ui.home_text(
+        user.get("first_name") or "",
+        credits,
+        label,
+        len(status),
+        ai.has_vision(),
+    )
+    return text, ui.home_kb(_is_admin(user["user_id"], config))
+
+
+async def _edit_screen(query, text: str, markup) -> None:
+    """يعدّل الرسالة نفسها بدل ما يبعت رسالة جديدة (أنضف في الشات)."""
+    try:
+        await query.message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await query.message.answer(text, reply_markup=markup)
+
+
+@router.message(Command("menu"))
+async def cmd_menu(message: Message, bot: Bot, config: Config, db: Database, runtime: dict, ai: AIPool) -> None:
+    user = await _guard_message(message, bot, config, db)
+    if user is None:
+        return
+    text, markup = await _home_payload(user, config, db, ai)
+    await message.answer(text, reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("menu:"))
+async def menu_callback(
+    query, config: Config, db: Database, ai: AIPool, runtime: dict
+) -> None:
+    section = (query.data or "").split(":", 1)[1]
+    user_id = query.from_user.id
+    user = await db.get_user(user_id)
+    if user is None:
+        await query.answer("ابعت /start الأول", show_alert=False)
+        return
+
+    if section == "home":
+        text, markup = await _home_payload(user, config, db, ai)
+        await _edit_screen(query, text, markup)
+    elif section == "providers":
+        pref = await db.get_pref(user_id, "provider")
+        await _edit_screen(query, ui.providers_text(ai.status(), pref), ui.providers_kb(ai.status()))
+    elif section == "models":
+        pref = await db.get_pref(user_id, "provider")
+        await _edit_screen(query, ui.models_text(pref), ui.models_kb(ai.status(), pref))
+    elif section == "account":
+        profile = await db.user_profile(user_id)
+        await _edit_screen(
+            query,
+            ui.account_text(profile, _is_admin(user_id, config)),
+            ui.account_kb(_mini_url(config)),
+        )
+    elif section == "help":
+        await _edit_screen(query, ui.help_text(config.referral_credits), ui.help_kb())
+    elif section in ui.HOWTO:
+        await _edit_screen(query, ui.HOWTO[section], ui.howto_kb())
+    elif section == "admin":
+        if not _is_admin(user_id, config):
+            await query.answer("الأمر ده للأدمن بس.", show_alert=True)
+            return
+        status = ai.status()
+        keyed = sum(1 for item in status if not item.get("keyless"))
+        env_keys = sum(1 for item in status if item.get("tier") == "account")
+        await _edit_screen(query, ui.admin_text(status, keyed, env_keys), ui.admin_kb())
+    elif section == "invite":
+        link, share = _invite_urls(user_id, config, runtime)
+        text = (
+            "🎁 <b>ادعُ صحابك</b>\n"
+            f"لينكك: <code>{html.escape(link) or 'لسه مش جاهز'}</code>\n\n"
+            f"كل صاحب يدخل من لينكك ويعمل أول عملية: <b>+{config.referral_credits}</b> رسالة لك."
+        )
+        await _edit_screen(query, text, invite_kb(share, _mini_url(config)))
+    elif section == "facts":
+        facts = await db.facts_with_ids(user_id, 20)
+        if not facts:
+            body = "مفيش حقائق محفوظة. ابعت <code>/remember نص</code> وأنا هفتكرها."
+        else:
+            body = "\n".join(f"• <code>{row['id']}</code> {html.escape(row['fact'])}" for row in facts)
+        await _edit_screen(query, "🧠 <b>الحقائق المحفوظة</b>\n\n" + body, ui.howto_kb())
+    elif section == "projects":
+        items = await db.user_projects(user_id, 10)
+        if not items:
+            body = "مفيش مشاريع لسه. جرّب <code>/app وصف</code>."
+        else:
+            body = "\n".join(
+                f"• {html.escape(row['title'])} — <code>/{row['kind']}</code>" for row in items
+            )
+        await _edit_screen(query, "📦 <b>مشاريعي</b>\n\n" + body, ui.howto_kb())
+    elif section == "clear":
+        removed = await db.clear_history(user_id)
+        await _edit_screen(
+            query,
+            f"🧹 اتمسحت ذاكرة المحادثة ({removed} رسالة). الحقائق محفوظة زي ما هي.",
+            ui.howto_kb(),
+        )
+    else:
+        text, markup = await _home_payload(user, config, db, ai)
+        await _edit_screen(query, text, markup)
+    await query.answer()
+
+
+@router.callback_query(F.data.startswith("pick:"))
+async def pick_provider(query, config: Config, db: Database, ai: AIPool) -> None:
+    choice = (query.data or "").split(":", 1)[1]
+    user_id = query.from_user.id
+    names = {item["name"] for item in ai.status()}
+    if choice == "auto":
+        await db.delete_pref(user_id, "provider")
+        await query.answer("خلاص، تلقائي.")
+    elif choice in names:
+        await db.set_pref(user_id, "provider", choice)
+        await query.answer(f"تم — هجرّب {choice} الأول.")
+    else:
+        await query.answer("المزوّد ده مش متاح دلوقتي.")
+        return
+    pref = await db.get_pref(user_id, "provider")
+    await _edit_screen(query, ui.models_text(pref), ui.models_kb(ai.status(), pref))
+
+
+# ────────────────────────── أوامر غير معروفة (لازم يبقى آخر حاجة) ──────────────────────────
+
+@router.message(F.text.startswith("/"))
+async def cmd_unknown(message: Message, bot: Bot, config: Config, db: Database) -> None:
+    user = await _guard_message(message, bot, config, db)
+    if user is None:
+        return
+    await message.answer("الأمر ده مش معروف. اكتب /help عشان تشوف الأوامر المتاحة.")
+
+
+# ────────────────────────── الرد العام على أي نص (آخر حاجة قبل المجهول) ──────────────────────────
+
+@router.message(F.text)
+async def on_text(
+    message: Message,
+    bot: Bot,
+    config: Config,
+    db: Database,
+    ai: AIPool,
+    limiter: RateLimiter,
+    runtime: dict,
+) -> None:
+    user = await _guard_message(message, bot, config, db)
+    if user is None or not await _rate_ok(message, user, config, limiter):
+        return
+    await _do_chat(
+        message, (message.text or "")[:4000], bot=bot, config=config, db=db, ai=ai, user=user, runtime=runtime
+    )
+
+
+@router.message()
+async def on_other(message: Message) -> None:
+    await message.answer(
+        "أنا بفهم في النصوص والصور والملفات بس دلوقتي 📝\n"
+        "اكتبلي سؤالك، أو ابعت صورة / ملف PDF / APK / ZIP / نص، أو اكتب /help."
+    )
+
+
+# ────────────────────────── إدارة (أدمن فقط) ──────────────────────────
+
+def _deny_admin(message: Message) -> bool:
+    return message.from_user is None
