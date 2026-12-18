@@ -221,15 +221,26 @@ async def _mini_preview(request: web.Request) -> web.Response:
     user = {"id": admin_id, "first_name": "معاينة", "username": "preview", "language_code": "ar"}
     init_data = _sign_init_data(user, config.bot_token)
     page = (config.mini_dir / "index.html").read_text(encoding="utf-8")
+    # لازم الحقن يحصل بعد تحميل telegram-web-app.js، لأن الـ SDK بيعمل override
+    # لـ window.Telegram.WebApp ويصفّر initData بره تيليجرام.
     stub = (
-        "<script>window.Telegram={WebApp:{initData:%s,initDataUnsafe:{user:%s},"
-        "colorScheme:'dark',themeParams:{},platform:'web',version:'7.10',"
-        "ready:function(){},expand:function(){},onEvent:function(){},"
-        "setHeaderColor:function(){},setBackgroundColor:function(){},"
-        "HapticFeedback:{impactOccurred:function(){}},MainButton:{setParams:function(){}}"
-        "}};</script>"
+        "<script>(function(){var w=window.Telegram&&window.Telegram.WebApp;"
+        "if(!w){window.Telegram={WebApp:{}};w=window.Telegram.WebApp;}"
+        "w.initData=%s;w.initDataUnsafe={user:%s};w.colorScheme='dark';"
+        "w.themeParams=w.themeParams||{};w.platform='web';w.version='7.10';"
+        "['ready','expand','close','onEvent','offEvent','setHeaderColor',"
+        "'setBackgroundColor','enableClosingConfirmation','disableVerticalSwipes'"
+        "].forEach(function(k){if(typeof w[k]!=='function'){w[k]=function(){};}});"
+        "w.HapticFeedback=w.HapticFeedback||{impactOccurred:function(){},"
+        "notificationOccurred:function(){},selectionChanged:function(){}};"
+        "w.MainButton=w.MainButton||{setParams:function(){},show:function(){},"
+        "hide:function(){},onClick:function(){}};})();</script>"
     ) % (json.dumps(init_data), json.dumps(user, ensure_ascii=False))
-    page = page.replace("<head>", "<head>" + stub, 1)
+    anchor = '<script src="https://telegram.org/js/telegram-web-app.js"></script>'
+    if anchor in page:
+        page = page.replace(anchor, anchor + stub, 1)
+    else:
+        page = page.replace("<head>", "<head>" + stub, 1)
     return web.Response(text=page, content_type="text/html", charset="utf-8")
 
 
