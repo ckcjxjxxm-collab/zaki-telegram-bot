@@ -342,7 +342,7 @@
     ["chat", "vision", "file", "app", "bot"].forEach((key) => {
       if (costs[key] == null) return;
       const li = el("li");
-      li.appendChild(el("span", "", names[key] || key));
+      li.appendChild(el("span", "", t(names[key] || key)));
       li.appendChild(el("span", "val", tf("{n} رسالة", { n: costs[key] })));
       costList.appendChild(li);
     });
