@@ -472,3 +472,22 @@ details.answer-fold .a { margin-top: 5px; padding: 9px 11px; border-radius: 12px
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ── مبدّل اللغة ── */
+.lang-toggle {
+  position: fixed;
+  inset-inline-end: 16px;
+  top: 14px;
+  z-index: 60;
+  min-width: 44px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, .35);
+  background: rgba(15, 23, 42, .72);
+  color: #e2e8f0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.lang-toggle:hover { border-color: rgba(167, 139, 250, .7); color: #fff; }

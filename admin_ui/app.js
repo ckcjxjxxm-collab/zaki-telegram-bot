@@ -5,6 +5,9 @@
 (function () {
   "use strict";
 
+  const t = (text) => (window.ZI18N ? window.ZI18N.t(text) : text);
+  const tf = (text, vars) => (window.ZI18N ? window.ZI18N.tf(text, vars) : text);
+
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   const initData = (tg && tg.initData) || "";
   const TOKEN_KEY = "zaki_admin_token";
@@ -26,9 +29,9 @@
   };
 
   const KIND_META = {
-    app: { label: "ميني أب", cls: "pill-cyan", icon: "📱" },
-    bot: { label: "بوت", cls: "", icon: "🤖" },
-    file: { label: "ملف", cls: "pill-amber", icon: "📄" },
+    app: { label: t("ميني أب"), cls: "pill-cyan", icon: "📱" },
+    bot: { label: t("بوت"), cls: "", icon: "🤖" },
+    file: { label: t("ملف"), cls: "pill-amber", icon: "📄" },
   };
 
   // ────────────────────────── أدوات عامة ──────────────────────────
@@ -76,7 +79,7 @@
   }
 
   function userLabel(user) {
-    const name = user.first_name || "بدون اسم";
+    const name = user.first_name || t("بدون اسم");
     const username = user.username ? "@" + user.username : "";
     return username ? name + " (" + username + ")" : name;
   }
@@ -117,12 +120,12 @@
       data = null;
     }
     if (res.status === 401) {
-      const error = new Error((data && data.error) || "غير مصرح.");
+      const error = new Error((data && data.error) || t("غير مصرح."));
       error.status = 401;
       throw error;
     }
     if (!res.ok) {
-      const error = new Error((data && data.error) || "حصلت مشكلة في الطلب.");
+      const error = new Error((data && data.error) || t("حصلت مشكلة في الطلب."));
       error.status = res.status;
       throw error;
     }
@@ -159,10 +162,10 @@
       } catch (e) {
         /* تجاهل */
       }
-      showLogin("الجلسة انتهت أو الرمز مش صحيح. سجّل الدخول تاني.");
+      showLogin(t("الجلسة انتهت أو الرمز مش صحيح. سجّل الدخول تاني."));
       return;
     }
-    toast((err && err.message) || "حصلت مشكلة.", "err");
+    toast((err && err.message) || t("حصلت مشكلة."), "err");
   }
 
   async function tryEnter() {
@@ -182,7 +185,7 @@
       if (err.status !== 401) {
         $("state-loading").classList.add("hidden");
         $("state-login").classList.remove("hidden");
-        $("login-error").textContent = "مش قادر أوصل للسيرفر: " + (err.message || "");
+        $("login-error").textContent = tf("مش قادر أوصل للسيرفر: {msg}", { msg: err.message || "" });
         $("login-error").classList.remove("hidden");
         return;
       }
@@ -200,7 +203,7 @@
           return;
         } catch (err) {
           if (err.status !== 401) {
-            toast(err.message || "حصلت مشكلة.", "err");
+            toast(err.message || t("حصلت مشكلة."), "err");
           }
         }
       }
@@ -234,8 +237,8 @@
       }
       showLogin(
         err.status === 401
-          ? "الرمز غلط. اتأكد من ADMIN_PANEL_TOKEN في .env."
-          : err.message || "مش قادر أدخل دلوقتي."
+          ? t("الرمز غلط. اتأكد من ADMIN_PANEL_TOKEN في .env.")
+          : err.message || t("مش قادر أدخل دلوقتي.")
       );
       input.focus();
     } finally {
@@ -275,10 +278,10 @@
     const pill = el("span", "pill");
     if (item.state === "ready") {
       pill.classList.add("pill-green");
-      pill.textContent = "🟢 شغال";
+      pill.textContent = t("🟢 شغال");
     } else {
       pill.classList.add("pill-amber");
-      pill.textContent = "🟡 متوقف " + item.cooldown_seconds + "ث";
+      pill.textContent = tf("🟡 متوقف {s}ث", { s: item.cooldown_seconds });
     }
     return pill;
   }
@@ -287,31 +290,34 @@
     const stats = $("overview-stats");
     stats.textContent = "";
     const cards = [
-      ["👥 المستخدمين", data.users, "tone-violet"],
-      ["🟢 نشطين النهارده", data.active_today, "tone-green"],
-      ["✨ جداد النهارده", data.new_today, "tone-cyan"],
-      ["🔋 رصيد متبقي", data.credits_left, "tone-amber"],
-      ["💸 رصيد مستهلك", data.credits_spent, "tone-pink"],
-      ["💬 رسائل", data.messages, "tone-blue"],
-      ["🛠️ مشاريع", data.projects, "tone-violet"],
-      ["🧠 حقائق محفوظة", data.facts, "tone-cyan"],
-      ["🎁 إحالات ناجحة", data.referrals, "tone-amber"],
-      ["👍 تقييم إيجابي", data.rated_up, "tone-green"],
-      ["👎 تقييم سلبي", data.rated_down, "tone-pink"],
-      ["📚 أمثلة تدريب", data.dataset_examples, "tone-blue"],
-      ["🚫 حسابات موقوفة", data.banned_users, "tone-pink"],
-      ["👋 ترحيب / دعوة", (data.welcome_credits || 0) + " / +" + (data.referral_credits || 0), "tone-violet"],
+      [t("👥 المستخدمين"), data.users, "tone-violet"],
+      [t("🟢 نشطين النهارده"), data.active_today, "tone-green"],
+      [t("✨ جداد النهارده"), data.new_today, "tone-cyan"],
+      [t("🔋 رصيد متبقي"), data.credits_left, "tone-amber"],
+      [t("💸 رصيد مستهلك"), data.credits_spent, "tone-pink"],
+      [t("💬 رسائل"), data.messages, "tone-blue"],
+      [t("🛠️ مشاريع"), data.projects, "tone-violet"],
+      [t("🧠 حقائق محفوظة"), data.facts, "tone-cyan"],
+      [t("🎁 إحالات ناجحة"), data.referrals, "tone-amber"],
+      [t("👍 تقييم إيجابي"), data.rated_up, "tone-green"],
+      [t("👎 تقييم سلبي"), data.rated_down, "tone-pink"],
+      [t("📚 أمثلة تدريب"), data.dataset_examples, "tone-blue"],
+      [t("🚫 حسابات موقوفة"), data.banned_users, "tone-pink"],
+      [t("👋 ترحيب / دعوة"), (data.welcome_credits || 0) + " / +" + (data.referral_credits || 0), "tone-violet"],
     ];
     cards.forEach((row) => stats.appendChild(statCard(row[0], row[1], row[2])));
 
     // المزوّدين
     const providers = data.providers || [];
     const pill = $("providers-pill");
-    pill.textContent = providers.length + " مزوّد · " + (data.has_vision ? "👁️ بصري متاح" : "بدون بصري");
+    pill.textContent = tf("{n} مزوّد · {vision}", {
+      n: providers.length,
+      vision: t(data.has_vision ? t("👁️ بصري متاح") : t("بدون بصري")),
+    });
     const list = $("overview-providers");
     list.textContent = "";
     if (!providers.length) {
-      list.appendChild(el("p", "empty-note", "مفيش مزوّدين متسجلين."));
+      list.appendChild(el("p", "empty-note", t("مفيش مزوّدين متسجلين.")));
     } else {
       providers.forEach((item) => {
         const row = el("div", "mini-row");
@@ -327,14 +333,17 @@
     // التكلفة
     const costs = data.costs || {};
     const names = data.action_names || {};
-    $("pricing-pill").textContent = "ترحيب " + data.welcome_credits + " · دعوة +" + data.referral_credits;
+    $("pricing-pill").textContent = tf("ترحيب {w} · دعوة +{r}", {
+      w: data.welcome_credits,
+      r: data.referral_credits,
+    });
     const costList = $("overview-costs");
     costList.textContent = "";
     ["chat", "vision", "file", "app", "bot"].forEach((key) => {
       if (costs[key] == null) return;
       const li = el("li");
       li.appendChild(el("span", "", names[key] || key));
-      li.appendChild(el("span", "val", costs[key] + " رسالة"));
+      li.appendChild(el("span", "val", tf("{n} رسالة", { n: costs[key] })));
       costList.appendChild(li);
     });
 
@@ -343,7 +352,7 @@
     const topList = $("top-referrers");
     topList.textContent = "";
     if (!top.length) {
-      topList.appendChild(el("p", "empty-note", "لسه مفيش إحالات ناجحة."));
+      topList.appendChild(el("p", "empty-note", t("لسه مفيش إحالات ناجحة.")));
     } else {
       top.forEach((row, index) => {
         const item = el("div", "mini-row");
@@ -377,13 +386,13 @@
     list.textContent = "";
     const users = state.users.items;
     if (!users.length) {
-      list.appendChild(el("p", "empty-note", "مفيش نتائج."));
+      list.appendChild(el("p", "empty-note", t("مفيش نتائج.")));
     }
     users.forEach((user) => list.appendChild(buildUserCard(user)));
 
     $("users-summary").textContent =
-      "بيتم عرض " + users.length + " من إجمالي " + state.users.total + " مستخدم" +
-      (state.users.query ? " (بحث: " + state.users.query + ")" : "");
+      tf("بيتم عرض {n} من إجمالي {total} مستخدم", { n: users.length, total: state.users.total }) +
+      (state.users.query ? tf(" (بحث: {q})", { q: state.users.query }) : "");
     $("users-more").classList.toggle("hidden", users.length >= state.users.total);
   }
 
@@ -392,25 +401,25 @@
 
     const head = el("div", "item-head");
     const identity = el("div");
-    identity.appendChild(el("div", "item-title", user.first_name || "بدون اسم"));
+    identity.appendChild(el("div", "item-title", user.first_name || t("بدون اسم")));
     identity.appendChild(
       el("div", "item-sub", (user.username ? "@" + user.username + " · " : "") + "ID " + user.user_id)
     );
     head.appendChild(identity);
 
     const badges = el("div", "item-badges");
-    if (user.banned) badges.appendChild(el("span", "pill pill-red", "🚫 موقوف"));
-    if (user.referral_awarded === 1) badges.appendChild(el("span", "pill pill-green", "🎁 إحالة محسوبة"));
-    else if (user.referred_by) badges.appendChild(el("span", "pill pill-amber", "⏳ إحالة معلّقة"));
+    if (user.banned) badges.appendChild(el("span", "pill pill-red", t("🚫 موقوف")));
+    if (user.referral_awarded === 1) badges.appendChild(el("span", "pill pill-green", t("🎁 إحالة محسوبة")));
+    else if (user.referred_by) badges.appendChild(el("span", "pill pill-amber", t("⏳ إحالة معلّقة")));
     head.appendChild(badges);
     card.appendChild(head);
 
     const metrics = el("div", "metrics");
     const addMetric = (text, cls) => metrics.appendChild(el("span", "metric " + (cls || ""), text));
     addMetric("🔋 " + user.credits, "metric-violet");
-    addMetric("📉 مستهلك " + user.used_total);
-    addMetric("🎁 إحالات " + user.referral_count);
-    if (user.referred_by) addMetric("👤 دعاه " + user.referred_by);
+    addMetric(tf("📉 مستهلك {n}", { n: user.used_total }));
+    addMetric(tf("🎁 إحالات {n}", { n: user.referral_count }));
+    if (user.referred_by) addMetric(tf("👤 دعاه {n}", { n: user.referred_by }));
     addMetric("🗓️ " + fmtDate(user.last_seen));
     card.appendChild(metrics);
 
@@ -418,8 +427,8 @@
 
     const deltaInput = el("input");
     deltaInput.type = "number";
-    deltaInput.placeholder = "± رسالة";
-    deltaInput.setAttribute("aria-label", "تغيير الرصيد");
+    deltaInput.placeholder = t("± رسالة");
+    deltaInput.setAttribute("aria-label", t("تغيير الرصيد"));
     const applyDelta = async () => {
       const delta = parseInt(deltaInput.value, 10);
       if (!delta || Number.isNaN(delta)) {
@@ -432,15 +441,15 @@
     deltaInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") applyDelta();
     });
-    const deltaBtn = el("button", "btn btn-sm btn-success", "➕ تطبيق");
+    const deltaBtn = el("button", "btn btn-sm btn-success", t("➕ تطبيق"));
     deltaBtn.type = "button";
     deltaBtn.addEventListener("click", applyDelta);
 
     const setInput = el("input");
     setInput.type = "number";
     setInput.min = "0";
-    setInput.placeholder = "تعيين إلى";
-    setInput.setAttribute("aria-label", "تعيين الرصيد");
+    setInput.placeholder = t("تعيين إلى");
+    setInput.setAttribute("aria-label", t("تعيين الرصيد"));
     const applySet = async () => {
       const value = parseInt(setInput.value, 10);
       if (value < 0 || Number.isNaN(value)) {
@@ -453,14 +462,14 @@
     setInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") applySet();
     });
-    const setBtn = el("button", "btn btn-sm", "🎯 تعيين");
+    const setBtn = el("button", "btn btn-sm", t("🎯 تعيين"));
     setBtn.type = "button";
     setBtn.addEventListener("click", applySet);
 
     const banBtn = el(
       "button",
       "btn btn-sm " + (user.banned ? "btn-success" : "btn-danger"),
-      user.banned ? "✅ فك الحظر" : "🚫 حظر"
+      user.banned ? t("✅ فك الحظر") : t("🚫 حظر")
     );
     banBtn.type = "button";
     banBtn.addEventListener("click", () => toggleBan(user, banBtn));
@@ -485,7 +494,7 @@
       });
       user.credits = res.credits;
       renderUsers();
-      toast("تم تحديث رصيد " + userLabel(user) + " → " + res.credits + " رسالة ✅", "ok");
+      toast(tf("تم تحديث رصيد {u} → {c} رسالة ✅", { u: userLabel(user), c: res.credits }), "ok");
     } catch (err) {
       handleError(err);
     }
@@ -495,8 +504,8 @@
     const next = !user.banned;
     const ok = await askConfirm(
       next
-        ? "تحظر " + userLabel(user) + " (" + user.user_id + ")؟ مش هيقدر يستخدم البوت."
-        : "تفك الحظر عن " + userLabel(user) + "؟"
+        ? tf("تحظر {u} ({id})؟ مش هيقدر يستخدم البوت.", { u: userLabel(user), id: user.user_id })
+        : tf("تفك الحظر عن {u}؟", { u: userLabel(user) })
     );
     if (!ok) return;
     btn.disabled = true;
@@ -507,7 +516,7 @@
       });
       user.banned = next ? 1 : 0;
       renderUsers();
-      toast(next ? "اتحظر الحساب 🚫" : "اتفك الحظر ✅", "ok");
+      toast(next ? t("اتحظر الحساب 🚫") : t("اتفك الحظر ✅"), "ok");
     } catch (err) {
       handleError(err);
     } finally {
@@ -552,16 +561,16 @@
     list.textContent = "";
     const items = state.providers || [];
     const overview = state.overview || {};
-    $("providers-vision-pill").textContent = overview.has_vision ? "👁️ قراءة الصور متاحة" : "👁️ قراءة الصور مش مفعّلة";
+    $("providers-vision-pill").textContent = overview.has_vision ? t("👁️ قراءة الصور متاحة") : t("👁️ قراءة الصور مش مفعّلة");
     if (!items.length) {
-      list.appendChild(el("p", "empty-note", "مفيش مزوّدين متسجلين."));
+      list.appendChild(el("p", "empty-note", t("مفيش مزوّدين متسجلين.")));
       return;
     }
     items.forEach((item) => {
       const card = el("div", "item provider-item");
       const head = el("div", "item-head");
       const info = el("div");
-      info.appendChild(el("div", "item-title", item.name + (item.supports_vision ? " · 👁️ بصري" : "")));
+      info.appendChild(el("div", "item-title", item.name + (item.supports_vision ? t(" · 👁️ بصري") : "")));
       info.appendChild(el("div", "url", item.model + " — " + item.base_url));
       head.appendChild(info);
 
@@ -571,23 +580,25 @@
       card.appendChild(head);
 
       const metrics = el("div", "metrics");
-      metrics.appendChild(el("span", "metric metric-ok", "✅ نجاح " + item.successes));
-      metrics.appendChild(el("span", "metric " + (item.failures ? "metric-bad" : ""), "❌ فشل " + item.failures));
+      metrics.appendChild(el("span", "metric metric-ok", tf("✅ نجاح {n}", { n: item.successes })));
+      metrics.appendChild(
+          el("span", "metric " + (item.failures ? "metric-bad" : ""), tf("❌ فشل {n}", { n: item.failures }))
+        );
       metrics.appendChild(el("span", "metric", "⏱️ " + item.last_latency_ms + "ms"));
       if (item.cooldown_seconds) {
-        metrics.appendChild(el("span", "metric metric-bad", "🕒 متوقف " + item.cooldown_seconds + "ث"));
+        metrics.appendChild(el("span", "metric metric-bad", tf("🕒 متوقف {s}ث", { s: item.cooldown_seconds })));
       }
       card.appendChild(metrics);
 
       if (item.last_error) {
-        card.appendChild(el("div", "provider-error", "⚠️ آخر خطأ: " + item.last_error));
+        card.appendChild(el("div", "provider-error", tf("⚠️ آخر خطأ: {e}", { e: item.last_error })));
       }
 
       const actions = el("div", "item-actions");
-      const resetBtn = el("button", "btn btn-sm btn-success", "♻️ إعادة تفعيل");
+      const resetBtn = el("button", "btn btn-sm btn-success", t("♻️ إعادة تفعيل"));
       resetBtn.type = "button";
       resetBtn.addEventListener("click", () => providerAction(item.name, "reset", resetBtn));
-      const failBtn = el("button", "btn btn-sm btn-danger", "⏸️ تعطيل مؤقت (15 د)");
+      const failBtn = el("button", "btn btn-sm btn-danger", t("⏸️ تعطيل مؤقت (15 د)"));
       failBtn.type = "button";
       failBtn.addEventListener("click", () => providerAction(item.name, "fail", failBtn));
       actions.appendChild(resetBtn);
@@ -616,8 +627,8 @@
   async function providerAction(name, action, btn) {
     const ok = await askConfirm(
       action === "fail"
-        ? "تعطّل المزوّد «" + name + "» مؤقتًا لمدة 15 دقيقة؟"
-        : "تعيد تفعيل المزوّد «" + name + "» وتصفّر عدّاد فشله؟"
+        ? tf("تعطّل المزوّد «{name}» مؤقتًا لمدة 15 دقيقة؟", { name: name })
+        : tf("تعيد تفعيل المزوّد «{name}» وتصفّر عدّاد فشله؟", { name: name })
     );
     if (!ok) return;
     btn.disabled = true;
@@ -629,7 +640,7 @@
       state.providers = data.items || [];
       if (state.overview) state.overview.providers = state.providers;
       renderProviders();
-      toast(action === "fail" ? "اتعطّل المزوّد مؤقتًا ⏸️" : "اتفعّل المزوّد تاني ♻️", "ok");
+      toast(action === "fail" ? t("اتعطّل المزوّد مؤقتًا ⏸️") : t("اتفعّل المزوّد تاني ♻️"), "ok");
     } catch (err) {
       handleError(err);
     } finally {
@@ -643,9 +654,9 @@
     const list = $("feedback-list");
     list.textContent = "";
     const items = state.feedback.items || [];
-    $("feedback-pill").textContent = items.length + " تقييم";
+    $("feedback-pill").textContent = tf("{n} تقييم", { n: items.length });
     if (!items.length) {
-      list.appendChild(el("p", "empty-note", "مفيش تقييمات في الفلتر ده لسه."));
+      list.appendChild(el("p", "empty-note", t("مفيش تقييمات في الفلتر ده لسه.")));
       return;
     }
     items.forEach((row) => {
@@ -658,19 +669,19 @@
       const badge = el(
         "span",
         "pill " + (row.rating > 0 ? "pill-green" : "pill-red"),
-        row.rating > 0 ? "👍 إيجابي" : "👎 سلبي"
+        row.rating > 0 ? t("👍 إيجابي") : t("👎 سلبي")
       );
       head.appendChild(badge);
       card.appendChild(head);
 
       const q = el("div");
-      q.appendChild(el("span", "label", "سؤال المستخدم"));
+      q.appendChild(el("span", "label", t("سؤال المستخدم")));
       q.appendChild(el("p", "q", row.prompt || "—"));
       card.appendChild(q);
 
       const fold = el("details", "answer-fold");
       if ((row.answer || "").length < 260) fold.open = true;
-      fold.appendChild(el("summary", "", "رد البوت"));
+      fold.appendChild(el("summary", "", t("رد البوت")));
       fold.appendChild(el("div", "a", row.answer || "—"));
       card.appendChild(fold);
 
@@ -699,9 +710,9 @@
       const items = data.items || [];
       const list = $("projects-list");
       list.textContent = "";
-      $("projects-pill").textContent = items.length + " مشروع";
+      $("projects-pill").textContent = tf("{n} مشروع", { n: items.length });
       if (!items.length) {
-        list.appendChild(el("p", "empty-note", "لسه مفيش مشاريع."));
+        list.appendChild(el("p", "empty-note", t("لسه مفيش مشاريع.")));
         return;
       }
       items.forEach((row) => {
@@ -709,7 +720,7 @@
         const card = el("div", "item");
         const head = el("div", "item-head");
         const info = el("div");
-        info.appendChild(el("div", "item-title", row.title || "بدون عنوان"));
+        info.appendChild(el("div", "item-title", row.title || t("بدون عنوان")));
         info.appendChild(
           el("div", "item-sub", "ID " + row.id + " · " + userLabel(row) + " · ID " + row.user_id)
         );
@@ -727,7 +738,7 @@
 
         if (row.kind === "app" && row.token) {
           const actions = el("div", "item-actions");
-          const link = el("a", "btn btn-sm btn-primary", "👁️ معاينة");
+          const link = el("a", "btn btn-sm btn-primary", t("👁️ معاينة"));
           link.href = location.origin + "/preview/" + encodeURIComponent(row.token) + "/";
           link.target = "_blank";
           link.rel = "noopener";
@@ -753,7 +764,7 @@
     }
     const total = state.overview ? state.overview.users : "?";
     const ok = await askConfirm(
-      "هتبعت الرسالة دي لكل المستخدمين (" + total + " مستخدم). متأكد إن النص نهائي وهتبعتها؟"
+      tf("هتبعت الرسالة دي لكل المستخدمين ({n} مستخدم). متأكد إن النص نهائي وهتبعتها؟", { n: total })
     );
     if (!ok) return;
     const btn = $("broadcast-send");
@@ -763,8 +774,8 @@
     try {
       const res = await api("/admin/api/broadcast", { method: "POST", body: { text } });
       result.textContent =
-        "✅ اترسلت لـ " + res.sent + " من " + res.total + " مستخدم" +
-        (res.failed ? " — فشل " + res.failed + " (ممكن يكونوا حاظرين البوت)." : ".");
+        tf("✅ اترسلت لـ {sent} من {total} مستخدم", { sent: res.sent, total: res.total }) +
+        (res.failed ? tf(" — فشل {f} (ممكن يكونوا حاظرين البوت).", { f: res.failed }) : ".");
       result.classList.remove("hidden");
       toast("خلصت الإذاعة 📢", "ok");
     } catch (err) {
@@ -782,11 +793,11 @@
     try {
       const res = await fetch("/admin/api/dataset.jsonl", { headers: authHeaders(), cache: "no-store" });
       if (res.status === 401) {
-        const err = new Error("غير مصرح.");
+        const err = new Error(t("غير مصرح."));
         err.status = 401;
         throw err;
       }
-      if (!res.ok) throw new Error("مش قادر أجهّز الملف.");
+      if (!res.ok) throw new Error(t("مش قادر أجهّز الملف."));
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");

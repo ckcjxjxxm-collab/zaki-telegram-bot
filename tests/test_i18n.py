@@ -68,7 +68,13 @@ def main() -> None:
     print(f"▶ قاموس الترجمة ({len(dictionary)} مدخل)")
 
     missing: list[str] = []
-    for rel in ("mini/index.html", "mini/app.js", "mini/premium.js"):
+    for rel in (
+        "mini/index.html",
+        "mini/app.js",
+        "mini/premium.js",
+        "admin_ui/index.html",
+        "admin_ui/app.js",
+    ):
         path = ROOT / rel
         if not path.exists():
             continue
@@ -76,7 +82,7 @@ def main() -> None:
         for value in strings:
             if norm(value) not in dictionary:
                 missing.append(f"{rel}: {value[:70]}")
-    ok(not missing, "كل نص في التطبيق المصغّر له ترجمة")
+    ok(not missing, "كل نص في التطبيق المصغّر ولوحة الأدمن له ترجمة")
     if missing:
         print("\nناقص:")
         for item in missing[:40]:
