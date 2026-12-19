@@ -341,10 +341,8 @@
 
   async function loadMe() {
     const me = await api("/api/me");
-    state.modes = me.modes || [];
-    buildModeMenu(state.modes);
-    renderMode(me.mode || "general", state.modes);
-    buildLibrary(me.prompts || []);
+    state.me = me;
+    if (typeof state.onMe === "function") state.onMe(me);
     state.me = me;
     renderMe(me);
     return me;
@@ -641,6 +639,14 @@
         modeMenu.hidden = !modeMenu.hidden;
       });
     }
+
+    state.onMe = (me) => {
+      state.modes = me.modes || [];
+      buildModeMenu(state.modes);
+      renderMode(me.mode || "general", state.modes);
+      buildLibrary(me.prompts || []);
+    };
+    if (state.me) state.onMe(state.me);
 
     // ── مكتبة البرومبتات ──
     function buildLibrary(items) {
