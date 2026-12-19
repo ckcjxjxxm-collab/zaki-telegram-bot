@@ -755,7 +755,7 @@ async def _do_chat(
     await _typing(message)
     try:
         reply = await ai.chat(
-            messages, prefer=await db.get_pref(user_id, "provider")
+            messages, prefer=await db.get_pref(user_id, "provider"), budget=70
         )
     except AIError as exc:
         await _refund(db, user_id, charge)

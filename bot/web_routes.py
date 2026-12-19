@@ -429,7 +429,9 @@ async def api_ask(request: web.Request) -> web.Response:
         {"role": "user", "content": text},
     ]
     try:
-        answer = await ai.chat(messages, prefer=await db.get_pref(auth["id"], "provider"))
+        answer = await ai.chat(
+            messages, prefer=await db.get_pref(auth["id"], "provider"), budget=70
+        )
     except Exception as exc:  # noqa: BLE001 - فشل كل المزوّدين
         if cost > 0:
             await db.add_credits(auth["id"], cost)

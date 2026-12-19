@@ -138,6 +138,7 @@ class FakePool:
         max_tokens: int | None = None,
         require_vision: bool = False,
         prefer: str = "",
+        budget: float | None = None,
     ) -> str:
         self.chat_calls += 1
         self.last_messages = messages

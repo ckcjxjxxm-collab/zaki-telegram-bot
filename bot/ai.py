@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+import asyncio
 import time
 from dataclasses import dataclass, field
 
@@ -185,6 +186,7 @@ class AIPool:
         max_tokens: int | None = None,
         require_vision: bool = False,
         prefer: str = "",
+        budget: float | None = None,
     ) -> str:
         order = self._ordered(require_vision, prefer)
         if not order:
@@ -192,8 +194,12 @@ class AIPool:
                 raise AIError("مفيش موديل بيقرا صور متاح حاليًا. جرّب تاني بعد شوية.")
             raise AIError("مفيش مزوّد ذكاء اصطناعي متاح حاليًا.")
 
+        deadline = None if budget is None else time.monotonic() + float(budget)
         for runtime in order:
             cfg = runtime.cfg
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 2:
+                break
             runtime.calls += 1
             payload: dict = {
                 "model": cfg.model,
@@ -206,9 +212,12 @@ class AIPool:
                 payload.setdefault(key, value)
 
             started = time.monotonic()
+            per_try = cfg.timeout_seconds if remaining is None else max(6.0, min(cfg.timeout_seconds, remaining))
             try:
-                response = await runtime.client.post("/chat/completions", json=payload)
-            except httpx.TimeoutException:
+                response = await asyncio.wait_for(
+                    runtime.client.post("/chat/completions", json=payload), timeout=per_try
+                )
+            except (asyncio.TimeoutError, httpx.TimeoutException):
                 self._mark_failure(runtime, "timeout", COOLDOWN_NETWORK)
                 continue
             except httpx.HTTPError as exc:
