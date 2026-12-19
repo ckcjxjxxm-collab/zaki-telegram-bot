@@ -12,9 +12,15 @@ from datetime import datetime, timedelta, timezone
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatAction
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from aiogram.types import (
+    BufferedInputFile,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
-from . import accounts, builders, prompts, readers, ui
+from . import accounts, builders, i18n, prompts, readers, ui
 from .ai import AIPool, AIError
 from .config import Config
 from .db import Database
@@ -1557,6 +1563,47 @@ async def cmd_image(
         await message.answer("⚠️ تعذر توليد الصورة دلوقتي. جرّب وصف تاني بعد شوية.")
         return
     await _after_success(bot, message, user, "image", charge, config, db, runtime)
+
+
+# ────────────────────────── اللغة ──────────────────────────
+
+def _lang_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🇪🇬 العربية", callback_data="lang:ar"),
+                InlineKeyboardButton(text="🇬🇧 English", callback_data="lang:en"),
+            ]
+        ]
+    )
+
+
+@router.message(Command("lang"))
+async def cmd_lang(message: Message, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer(i18n.t("ابعت /start الأول."))
+        return
+    current = await i18n.lang_for(db, message.from_user.id)
+    await message.answer(
+        i18n.tf("اللغة الحالية: {lang}\nاختار لغة البوت:", lang="العربية" if current == "ar" else "English"),
+        reply_markup=_lang_kb(),
+    )
+
+
+@router.callback_query(F.data.startswith("lang:"))
+async def on_lang_choice(query: CallbackQuery, db: Database) -> None:
+    value = (query.data or "").split(":", 1)[-1]
+    await i18n.set_user_lang(db, query.from_user.id, value)
+    i18n.set_lang(value)
+    await query.answer(i18n.t("تم تغيير اللغة ✅"))
+    text = i18n.t("اختار اللغة:") + "\n" + i18n.t("اللغة الحالية: {lang}").replace(
+        "{lang}", "العربية" if value == "ar" else "English"
+    )
+    try:
+        await query.message.edit_text(text, reply_markup=_lang_kb())
+    except Exception:  # noqa: BLE001 - لو الرسالة قديمة
+        pass
 
 
 @router.message(F.text.startswith("/"))

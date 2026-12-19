@@ -24,7 +24,7 @@ from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler
 from aiohttp import web
 
-from . import handlers, web_routes
+from . import handlers, i18n, web_routes
 from .ai import AIPool
 from .config import Config, load_config
 from .db import Database
@@ -61,6 +61,20 @@ def build_runtime(config: Config, pool: AIPool) -> tuple[Bot, Dispatcher, Databa
     dispatcher["limiter"] = limiter
     dispatcher["runtime"] = runtime
     dispatcher.include_router(handlers.router)
+
+    @dispatcher.update.outer_middleware()
+    async def _user_language(handler, event, data):
+        """بيحمّل لغة المستخدم مرة واحدة لكل تحديث (prefs) قبل أي رد."""
+        try:
+            user = getattr(event, "from_user", None)
+            db = data.get("db")
+            if user is not None and db is not None:
+                i18n.set_lang(await i18n.lang_for(db, user.id))
+            else:
+                i18n.set_lang(i18n.DEFAULT_LANG)
+        except Exception:  # noqa: BLE001 - الترجمة مش بتكسر البوت
+            i18n.set_lang(i18n.DEFAULT_LANG)
+        return await handler(event, data)
 
     @dispatcher.update.outer_middleware()
     async def _count_updates(handler, event, data):

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import accounts, prompts, webapp_auth
+from . import accounts, i18n, prompts, webapp_auth
 from .config import Config
 from .db import Database
 from .quota import cost_for, costs_dict
@@ -230,7 +230,7 @@ async def _mini_preview(request: web.Request) -> web.Response:
     if not expected or request.query.get("t", "") != expected or not config.admin_ids:
         raise web.HTTPNotFound()
     admin_id = int(config.admin_ids[0])
-    user = {"id": admin_id, "first_name": "Preview", "username": "preview", "language_code": "ar"}
+    user = {"id": admin_id, "first_name": "معاينة", "username": "preview", "language_code": "ar"}
     init_data = _sign_init_data(user, config.bot_token)
     page = (config.mini_dir / "index.html").read_text(encoding="utf-8")
     # لازم الحقن يحصل بعد تحميل telegram-web-app.js، لأن الـ SDK بيعمل override
@@ -537,6 +537,29 @@ async def api_me_facts_delete(request: web.Request) -> web.Response:
         return _json_error(404, "الحقيقة مش موجودة.")
     return web.json_response({"ok": True})
 
+
+# ── لغة المستخدم (مشتركة بين البوت والتطبيق) ──
+
+async def api_lang_get(request: web.Request) -> web.Response:
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    lang = await i18n.lang_for(request.app["db"], auth["id"])
+    return web.json_response({"lang": lang, "langs": list(i18n.LANGS)}, dumps=_dumps)
+
+
+async def api_lang_set(request: web.Request) -> web.Response:
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    data, error = await _read_json(request)
+    if error:
+        return error
+    value = str(data.get("lang") or "").strip().lower()
+    if value not in i18n.LANGS:
+        return _json_error(400, "لغة غير مدعومة.")
+    lang = await i18n.set_user_lang(request.app["db"], auth["id"], value)
+    return web.json_response({"ok": True, "lang": lang}, dumps=_dumps)
 
 # ── تذكيرات التطبيق المصغّر ──
 
@@ -875,6 +898,8 @@ def setup_web_routes(
     router.add_get("/api/me/facts", api_me_facts_get)
     router.add_post("/api/me/facts", api_me_facts_add)
     router.add_delete("/api/me/facts/{fact_id}", api_me_facts_delete)
+    router.add_get("/api/lang", api_lang_get)
+    router.add_post("/api/lang", api_lang_set)
     router.add_get("/api/me/reminders", api_me_reminders_get)
     router.add_post("/api/me/reminders", api_me_reminders_add)
     router.add_delete("/api/me/reminders/{reminder_id}", api_me_reminders_delete)

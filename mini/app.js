@@ -190,7 +190,7 @@
     const name = (me.user && (me.user.first_name || me.user.username)) || t("يا صديقي");
     const greeting = t("أهلًا بيك");
     setText("greeting", greeting + " 👋");
-    setText("user-name", name);
+    setText("user-name", name === "معاينة" ? t(name) : name); // i18n-ignore (اسم حساب مش نص واجهة)
     setText("credits-num", me.credits);
     setText("used-total", me.used_total);
     setText("reward-inline", me.referral_credits);
@@ -554,7 +554,13 @@
     }
   }
 
-  document.addEventListener("langchange", function () {
+  document.addEventListener("langchange", function (event) {
+    try {
+      const lang = (event && event.detail) || (window.ZI18N ? ZI18N.getLang() : "ar");
+      api("/api/lang", { method: "POST", body: { lang: lang } }).catch(function () {});
+    } catch (err) {
+      /* مزامنة اللغة اختيارية */
+    }
     try {
       renderFacts();
       renderProjects();

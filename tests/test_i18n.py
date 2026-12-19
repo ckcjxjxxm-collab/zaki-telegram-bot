@@ -83,6 +83,12 @@ def unwrapped_literals(path: Path) -> list[tuple[int, str]]:
             literal = source[i : j + 1]
             body = literal[1:-1]
             prev = source[:i].rstrip()
+            line_start = source.rfind("\n", 0, i) + 1
+            line_end = source.find("\n", j)
+            line = source[line_start : line_end if line_end != -1 else n]
+            if "i18n-ignore" in line:
+                i = j + 1
+                continue
             if AR.search(body) and not CALL.search(prev) and "${" not in body:
                 out.append((source[:i].count("\n") + 1, body[:60]))
             i = j + 1
