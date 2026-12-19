@@ -837,6 +837,7 @@
       if (state.users) renderUsers();
       if (state.providers && state.providers.length !== undefined) renderProviders();
       if (state.activeTab) loadTab(state.activeTab);
+      if (window.ZI18N) window.ZI18N.apply(document.body);
     } catch (err) {
       /* الترجمة مش بتكسر اللوحة */
     }

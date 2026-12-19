@@ -559,6 +559,7 @@
       renderProjects();
       renderReminders();
       if (state.me) renderMe(state.me);
+      if (window.ZI18N) window.ZI18N.apply(document.body);
     } catch (err) {
       /* الترجمة مش بتكسر التطبيق */
     }
