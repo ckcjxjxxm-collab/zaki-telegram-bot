@@ -90,3 +90,16 @@ python3 scripts/i18n_wrap.py bot/ui.py      # مرة واحدة بس لكل مل
   «OpenRouter API key (RikkaHub)»؛ محتاجة موافقة sandbox عشان تتحقن في Railway
   بـ`/tmp/setkeys.py` (مش في الريبو، بيقرأ من ملفات الـvault).
 - قاعدة في الـsystem prompt بتمنع مقدمات زي We need / Let me / The user asks.
+
+## المفاتيح والجودة النهائية (١٩ ديسمبر ٧:٥٨م)
+
+- `GEMINI_API_KEY` و`OPENROUTER_API_KEY` اتحقنوا في Railway (متغيرات الخدمة) من الـvault
+  بموافقة دس. المفاتيح نفسها مش في الريبو ومش في أي ملف.
+- الترتيب النهائي: `gemini-lite` = gemini-3.5-flash-lite (priority 4، الأساسي) →
+  `openrouter` = nemotron-3-ultra-550b-a55b:free (5) → `gemini` = gemini-3.8-flash (6،
+  حد 60 ثانية) → `openrouter-vision` (8) → الموديلات بلا مفتاح 40+ احتياطي.
+- قياس على ٥ أسئلة عربية حقيقية (شرح/رياضة/تلخيص/كود/ترجمة): gemini-lite رد في
+  0.6–1.1 ثانية لكل واحد بجودة كويسة. 3.8 Flash عدّى 50 ثانية على نفس السؤال من غير رد،
+  عشان كده مش الأساسي.
+- OpenRouter nemotron-3-ultra:free بيرجع 400 DEGRADED من المزود نفسه (وقت القياس)،
+  فالـfailover بيتخطاه لحد ما يرجع.
