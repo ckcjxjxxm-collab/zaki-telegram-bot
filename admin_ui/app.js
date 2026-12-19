@@ -830,6 +830,18 @@
     await loadTab(name);
   }
 
+  document.addEventListener("langchange", function () {
+    // إعادة رسم المحتوى الديناميكي باللغة الجديدة (النصوص المولّدة في JS)
+    try {
+      if (state.overview) renderOverview(state.overview);
+      if (state.users) renderUsers();
+      if (state.providers && state.providers.length !== undefined) renderProviders();
+      if (state.activeTab) loadTab(state.activeTab);
+    } catch (err) {
+      /* الترجمة مش بتكسر اللوحة */
+    }
+  });
+
   async function loadTab(name) {
     if (name === "overview") await loadOverview();
     else if (name === "users") await loadUsers(true);
