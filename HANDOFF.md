@@ -76,3 +76,17 @@ python3 scripts/i18n_wrap.py bot/ui.py      # مرة واحدة بس لكل مل
   الأمر المجهول، وفحص كل نص خارج للمستخدم (مفيش `\n` حرفي، ولا `{…}`، ولا None).
 - حدود معروفة: توليد الصور على pollinations مجاني بحد **صورة واحدة كل ٤٥ ثانية
   لكل شبكة** (402 FREE_LIMIT) — البوت بيرجّع النقاط ويقول للمستخدم يجرب بعد شوية.
+
+## جودة الموديل (١٩ ديسمبر ٧:٤٦م)
+
+- ترتيب المزودين اتغيّر بقرار دس: OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free`
+  (priority 5) → Gemini `gemini-3.8-flash` (6) → `gemini-3.5-flash-lite` (7) →
+  OpenRouter بصري `nemotron-3.5-super-vl:free` (8) → والموديلات بلا مفتاح من 40 وطالع
+  احتياطي بس.
+- الموديل المجاني `kilo` (Flint) reasoning model وبيحط تفكيره الإنجليزي جوه الرد نفسه،
+  والرد بيتقطع قبل الإجابة. قياس فعلي على ٥ أسئلة: ٤ من ٥ ردود كانت مسودة تفكير
+  إنجليزية مقطوعة. عشان كده المفاتيح مش رفاهية — دي الفرق بين بوت ضعيف وبوت شغال.
+- المفاتيح موجودة في الـvault باسم «Gemini API key (ckcjxjxxm)» و
+  «OpenRouter API key (RikkaHub)»؛ محتاجة موافقة sandbox عشان تتحقن في Railway
+  بـ`/tmp/setkeys.py` (مش في الريبو، بيقرأ من ملفات الـvault).
+- قاعدة في الـsystem prompt بتمنع مقدمات زي We need / Let me / The user asks.
