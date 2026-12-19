@@ -88,6 +88,22 @@ def main() -> None:
         for item in missing[:40]:
             print(" -", item)
 
+    # نصوص جاية من السيرفر وبتتعرض في التطبيق (أوضاع، مكتبة برومبتات، أسماء العمليات)
+    from bot import accounts, prompts
+
+    server_strings: list[str] = []
+    for info in prompts.MODES.values():
+        server_strings.append(info["label"])
+        if info.get("hint"):
+            server_strings.append(info["hint"])
+    for item in prompts.PROMPT_LIBRARY:
+        server_strings.append(item["title"])
+    server_strings.extend(accounts.ACTION_NAMES.values())
+    missing_server = [value for value in server_strings if AR.search(value) and norm(value) not in dictionary]
+    ok(not missing_server, "كل نص جاي من السيرفر للتطبيق له ترجمة")
+    if missing_server:
+        print("\nناقص من السيرفر:", missing_server[:10])
+
     arabic_values = [key for key, value in dictionary.items() if AR.search(str(value))]
     ok(not arabic_values, "مفيش قيمة إنجليزية فيها حروف عربية")
     if arabic_values:

@@ -8,6 +8,7 @@
 
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   const t = (text) => (window.ZI18N ? window.ZI18N.t(text) : text);
+  const tf = (text, vars) => (window.ZI18N ? window.ZI18N.tf(text, vars) : text);
 
   const $ = (id) => document.getElementById(id);
   const state = {
@@ -223,7 +224,7 @@
         if (costs[key] == null) return;
         const li = document.createElement("li");
         const label = document.createElement("span");
-        label.textContent = names[key] || key;
+        label.textContent = t(names[key] || key);
         const value = document.createElement("span");
         value.className = "cost-val";
         value.textContent = costs[key] + t(" رسالة");
@@ -559,6 +560,7 @@
       renderProjects();
       renderReminders();
       if (state.me) renderMe(state.me);
+      if (state.me && typeof state.onMe === "function") state.onMe(state.me);
       if (window.ZI18N) window.ZI18N.apply(document.body);
     } catch (err) {
       /* الترجمة مش بتكسر التطبيق */
@@ -725,7 +727,7 @@
       const info = list.find((item) => item.key === mode);
       if (modeBtn) {
         modeBtn.dataset.mode = mode;
-        modeBtn.textContent = info ? info.emoji + " " + info.label : t("🌐 عام");
+        modeBtn.textContent = info ? info.emoji + " " + t(info.label) : t("🌐 عام");
       }
       if (modeMenu) {
         modeMenu.querySelectorAll(".chip").forEach((chip) => {
@@ -735,7 +737,17 @@
     }
 
     function buildModeMenu(modes) {
-      if (!modeRow || modeMenu) return;
+      if (!modeRow) return;
+      if (modeMenu) {
+        const chips = modeMenu.querySelectorAll(".chip");
+        modes.forEach((item, index) => {
+          const chip = chips[index];
+          if (!chip) return;
+          chip.textContent = item.emoji + " " + t(item.label);
+          chip.title = t(item.hint || "");
+        });
+        return;
+      }
       modeMenu = document.createElement("div");
       modeMenu.className = "mode-menu";
       modeMenu.hidden = true;
@@ -744,13 +756,13 @@
         chip.type = "button";
         chip.className = "chip";
         chip.dataset.mode = item.key;
-        chip.textContent = item.emoji + " " + item.label;
-        chip.title = item.hint || "";
+        chip.textContent = item.emoji + " " + t(item.label);
+        chip.title = t(item.hint || "");
         chip.addEventListener("click", async () => {
           try {
             await api("/api/mode", { method: "POST", body: { mode: item.key } });
             renderMode(item.key, modes);
-            toast("الوضع بقى: " + item.label);
+            toast(tf("الوضع بقى: {mode}", { mode: t(item.label) }));
           } catch (err) {
             toast((err && err.message) || t("مش قادر أغيّر الوضع."), true);
           }
@@ -778,13 +790,14 @@
     // ── مكتبة البرومبتات ──
     function buildLibrary(items) {
       const wrap = $("library-chips");
-      if (!wrap || wrap.dataset.ready) return;
+      if (!wrap) return;
+      wrap.textContent = "";
       wrap.dataset.ready = "1";
       items.forEach((item) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "chip";
-        chip.textContent = item.emoji + " " + item.title;
+        chip.textContent = item.emoji + " " + t(item.title);
         chip.addEventListener("click", () => {
           if (state.activeTab !== "home") switchTab("home");
           const input = $("ask-input");

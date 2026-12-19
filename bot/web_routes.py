@@ -230,7 +230,7 @@ async def _mini_preview(request: web.Request) -> web.Response:
     if not expected or request.query.get("t", "") != expected or not config.admin_ids:
         raise web.HTTPNotFound()
     admin_id = int(config.admin_ids[0])
-    user = {"id": admin_id, "first_name": "معاينة", "username": "preview", "language_code": "ar"}
+    user = {"id": admin_id, "first_name": "Preview", "username": "preview", "language_code": "ar"}
     init_data = _sign_init_data(user, config.bot_token)
     page = (config.mini_dir / "index.html").read_text(encoding="utf-8")
     # لازم الحقن يحصل بعد تحميل telegram-web-app.js، لأن الـ SDK بيعمل override
