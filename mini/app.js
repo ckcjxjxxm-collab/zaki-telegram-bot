@@ -7,6 +7,7 @@
   "use strict";
 
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  const t = (text) => (window.ZI18N ? window.ZI18N.t(text) : text);
 
   const $ = (id) => document.getElementById(id);
   const state = {
@@ -22,50 +23,50 @@
 
   const MAKER_META = {
     app: {
-      title: "📱 اطلب ميني أب جديد",
-      hint: "اوصف التطبيق اللي عايزه بالتفصيل: الوظائف، الشكل، وأي حسابات أو أدوات. ذكي هيبني ملف HTML كامل بمعاينة ولينك.",
-      placeholder: "مثال: تطبيق آلة حاسبة للراتب المصري بيحسب الضرايب والتأمينات ويعرض النتيجة برسم بسيط…",
+      title: t("📱 اطلب ميني أب جديد"),
+      hint: t("اوصف التطبيق اللي عايزه بالتفصيل: الوظائف، الشكل، وأي حسابات أو أدوات. ذكي هيبني ملف HTML كامل بمعاينة ولينك."),
+      placeholder: t("مثال: تطبيق آلة حاسبة للراتب المصري بيحسب الضرايب والتأمينات ويعرض النتيجة برسم بسيط…"),
       suggestions: [
-        "آلة حاسبة للراتب المصري بالضرايب والتأمينات",
-        "سبحة إلكترونية بتصميم أنيق وعدّاد وأذكار",
-        "قائمة مهام يومية مع حفظ تلقائي",
-        "حاسبة تقسيمة فاتورة الأكل بين الأصحاب",
+        t("آلة حاسبة للراتب المصري بالضرايب والتأمينات"),
+        t("سبحة إلكترونية بتصميم أنيق وعدّاد وأذكار"),
+        t("قائمة مهام يومية مع حفظ تلقائي"),
+        t("حاسبة تقسيمة فاتورة الأكل بين الأصحاب"),
       ],
     },
     bot: {
-      title: "🤖 اطلب بوت تيليجرام جديد",
-      hint: "اوصف البوت: بيعمل إيه؟ بيرد إزاي؟ محتاج أوامر إيه؟ هيرجعلك كود Python كامل (aiogram 3).",
-      placeholder: "مثال: بوت لإدارة حجز مواعيد عيادة، بيعرض الأوقات المتاحة ويأكد الحجز…",
+      title: t("🤖 اطلب بوت تيليجرام جديد"),
+      hint: t("اوصف البوت: بيعمل إيه؟ بيرد إزاي؟ محتاج أوامر إيه؟ هيرجعلك كود Python كامل (aiogram 3)."),
+      placeholder: t("مثال: بوت لإدارة حجز مواعيد عيادة، بيعرض الأوقات المتاحة ويأكد الحجز…"),
       suggestions: [
-        "بوت رد تلقائي على العملاء بردود جاهزة",
-        "بوت ألعاب أسئلة وثقافة مع نقاط",
-        "بوت حفظ ملاحظات ومهام بأوامر",
-        "بوت يرسل رسالة ترحيب لأي عضو جديد",
+        t("بوت رد تلقائي على العملاء بردود جاهزة"),
+        t("بوت ألعاب أسئلة وثقافة مع نقاط"),
+        t("بوت حفظ ملاحظات ومهام بأوامر"),
+        t("بوت يرسل رسالة ترحيب لأي عضو جديد"),
       ],
     },
     file: {
-      title: "📄 اطلب ملف جاهز",
-      hint: "اوصف الملف المطلوب: النوع والمحتوى. ممكن JSON أو CSV أو كود أو تقرير Markdown.",
-      placeholder: "مثال: ملف JSON فيه 20 سؤال ثقافة عامة مع الإجابات والاختيارات…",
+      title: t("📄 اطلب ملف جاهز"),
+      hint: t("اوصف الملف المطلوب: النوع والمحتوى. ممكن JSON أو CSV أو كود أو تقرير Markdown."),
+      placeholder: t("مثال: ملف JSON فيه 20 سؤال ثقافة عامة مع الإجابات والاختيارات…"),
       suggestions: [
-        "ملف JSON فيه 10 أسئلة ثقافية وإجاباتها",
-        "ملف CSV بمصاريف شهرية نموذجية",
-        "ملف HTML لصفحة هبوط لقهوة مختصة",
-        "ملف Markdown لخطة مذاكرة أسبوعية",
+        t("ملف JSON فيه 10 أسئلة ثقافية وإجاباتها"),
+        t("ملف CSV بمصاريف شهرية نموذجية"),
+        t("ملف HTML لصفحة هبوط لقهوة مختصة"),
+        t("ملف Markdown لخطة مذاكرة أسبوعية"),
       ],
     },
     ask: {
-      title: "💬 اسأل ذكي",
-      hint: "اكتب سؤالك وهيتحول للشات على طول.",
-      placeholder: "اكتب سؤالك…",
+      title: t("💬 اسأل ذكي"),
+      hint: t("اكتب سؤالك وهيتحول للشات على طول."),
+      placeholder: t("اكتب سؤالك…"),
       suggestions: [],
     },
   };
 
   const KIND_META = {
-    app: { label: "ميني أب", cls: "kind-app", icon: "📱" },
-    bot: { label: "بوت", cls: "kind-bot", icon: "🤖" },
-    file: { label: "ملف", cls: "kind-file", icon: "📄" },
+    app: { label: t("ميني أب"), cls: "kind-app", icon: "📱" },
+    bot: { label: t("بوت"), cls: "kind-bot", icon: "🤖" },
+    file: { label: t("ملف"), cls: "kind-file", icon: "📄" },
   };
 
   // ────────────────────────── أدوات ──────────────────────────
@@ -117,7 +118,7 @@
       data = null;
     }
     if (!res.ok) {
-      const message = (data && data.error) || "حصلت مشكلة في الاتصال بالسيرفر.";
+      const message = (data && data.error) || t("حصلت مشكلة في الاتصال بالسيرفر.");
       const error = new Error(message);
       error.status = res.status;
       throw error;
@@ -185,8 +186,8 @@
   // ────────────────────────── الرسم ──────────────────────────
 
   function renderMe(me) {
-    const name = (me.user && (me.user.first_name || me.user.username)) || "يا صديقي";
-    const greeting = "أهلًا بيك";
+    const name = (me.user && (me.user.first_name || me.user.username)) || t("يا صديقي");
+    const greeting = t("أهلًا بيك");
     setText("greeting", greeting + " 👋");
     setText("user-name", name);
     setText("credits-num", me.credits);
@@ -197,7 +198,7 @@
     setText("stat-rewards", me.referral_count);
     setText("stat-credits", me.credits);
     setText("facts-count-pill", me.facts_count);
-    setText("projects-count-label", me.projects_count ? me.projects_count + " عمل" : "");
+    setText("projects-count-label", me.projects_count ? me.projects_count + t(" عمل") : "");
     $("admin-badge").classList.toggle("hidden", !me.is_admin);
 
     // حلقة الرصيد
@@ -225,7 +226,7 @@
         label.textContent = names[key] || key;
         const value = document.createElement("span");
         value.className = "cost-val";
-        value.textContent = costs[key] + " رسالة";
+        value.textContent = costs[key] + t(" رسالة");
         li.appendChild(label);
         li.appendChild(value);
         list.appendChild(li);
@@ -279,7 +280,7 @@
       const del = document.createElement("button");
       del.type = "button";
       del.className = "del-btn";
-      del.setAttribute("aria-label", "مسح الحقيقة");
+      del.setAttribute("aria-label", t("مسح الحقيقة"));
       del.textContent = "🗑️";
       del.addEventListener("click", () => deleteFact(item));
 
@@ -313,7 +314,7 @@
 
       const title = document.createElement("div");
       title.className = "project-title";
-      title.textContent = project.title || "بدون عنوان";
+      title.textContent = project.title || t("بدون عنوان");
 
       const metaRow = document.createElement("div");
       metaRow.className = "project-meta";
@@ -327,7 +328,7 @@
         open.href = project.url;
         open.target = "_blank";
         open.rel = "noopener";
-        open.textContent = "👁️ معاينة";
+        open.textContent = t("👁️ معاينة");
         metaRow.appendChild(open);
       }
 
@@ -368,8 +369,8 @@
   async function deleteFact(item) {
     const ok =
       tg && typeof tg.showConfirm === "function"
-        ? await new Promise((resolve) => tg.showConfirm("أمسح الحقيقة دي من ذاكرة البوت؟", resolve))
-        : window.confirm("أمسح الحقيقة دي من ذاكرة البوت؟");
+        ? await new Promise((resolve) => tg.showConfirm(t("أمسح الحقيقة دي من ذاكرة البوت؟"), resolve))
+        : window.confirm(t("أمسح الحقيقة دي من ذاكرة البوت؟"));
     if (!ok) return;
     try {
       await api("/api/me/facts/" + encodeURIComponent(item.id), { method: "DELETE" });
@@ -381,7 +382,7 @@
       }
       toast("اتمسحت الحقيقة 🧹");
     } catch (err) {
-      toast(err.message || "مش قادر أمسح الحقيقة.", true);
+      toast(err.message || t("مش قادر أمسح الحقيقة."), true);
     }
   }
 
@@ -402,7 +403,7 @@
       renderFacts();
       toast("اتحفظت في الذاكرة 🧠");
     } catch (err) {
-      toast(err.message || "مش قادر أحفظ الحقيقة.", true);
+      toast(err.message || t("مش قادر أحفظ الحقيقة."), true);
     } finally {
       btn.disabled = false;
     }
@@ -430,14 +431,14 @@
 
   function handleError(err) {
     if (err && err.status === 401) {
-      showBlocked("افتح التطبيق من جوه بوت «ذكي» على تيليجرام عشان أتأكد من حسابك.");
+      showBlocked(t("افتح التطبيق من جوه بوت «ذكي» على تيليجرام عشان أتأكد من حسابك."));
       return;
     }
     if (err && err.status === 403) {
-      showBlocked(err.message || "حسابك موقوف.");
+      showBlocked(err.message || t("حسابك موقوف."));
       return;
     }
-    toast((err && err.message) || "حصلت مشكلة، جرّب تاني.", true);
+    toast((err && err.message) || t("حصلت مشكلة، جرّب تاني."), true);
   }
 
   // ────────────────────────── التذكيرات ──────────────────────────
@@ -480,7 +481,7 @@
       const del = document.createElement("button");
       del.type = "button";
       del.className = "del-btn";
-      del.setAttribute("aria-label", "مسح التذكير");
+      del.setAttribute("aria-label", t("مسح التذكير"));
       del.textContent = "🗑️";
       del.addEventListener("click", () => deleteReminder(item));
 
@@ -530,7 +531,7 @@
       renderReminders();
       toast("تمام، هنفكّرك في الميعاد ⏰");
     } catch (err) {
-      toast(err.message || "مش قادر أحفظ التذكير.", true);
+      toast(err.message || t("مش قادر أحفظ التذكير."), true);
     } finally {
       btn.disabled = false;
     }
@@ -539,8 +540,8 @@
   async function deleteReminder(item) {
     const ok =
       tg && typeof tg.showConfirm === "function"
-        ? await new Promise((resolve) => tg.showConfirm("أمسح التذكير ده؟", resolve))
-        : window.confirm("أمسح التذكير ده؟");
+        ? await new Promise((resolve) => tg.showConfirm(t("أمسح التذكير ده؟"), resolve))
+        : window.confirm(t("أمسح التذكير ده؟"));
     if (!ok) return;
     try {
       await api("/api/me/reminders/" + encodeURIComponent(item.id), { method: "DELETE" });
@@ -548,9 +549,20 @@
       renderReminders();
       toast("اتمسح التذكير 🧹");
     } catch (err) {
-      toast(err.message || "مش قادر أمسح التذكير.", true);
+      toast(err.message || t("مش قادر أمسح التذكير."), true);
     }
   }
+
+  document.addEventListener("langchange", function () {
+    try {
+      renderFacts();
+      renderProjects();
+      renderReminders();
+      if (state.me) renderMe(state.me);
+    } catch (err) {
+      /* الترجمة مش بتكسر التطبيق */
+    }
+  });
 
   // ────────────────────────── التابات ──────────────────────────
 
@@ -687,7 +699,7 @@
         }
       } catch (err) {
         if (pending) pending.remove();
-        bubble("bot", "⚠️ " + ((err && err.message) || "حصلت مشكلة."));
+        bubble("bot", "⚠️ " + ((err && err.message) || t("حصلت مشكلة.")));
       } finally {
         asking = false;
         btn.classList.remove("busy");
@@ -712,7 +724,7 @@
       const info = list.find((item) => item.key === mode);
       if (modeBtn) {
         modeBtn.dataset.mode = mode;
-        modeBtn.textContent = info ? info.emoji + " " + info.label : "🌐 عام";
+        modeBtn.textContent = info ? info.emoji + " " + info.label : t("🌐 عام");
       }
       if (modeMenu) {
         modeMenu.querySelectorAll(".chip").forEach((chip) => {
@@ -739,7 +751,7 @@
             renderMode(item.key, modes);
             toast("الوضع بقى: " + item.label);
           } catch (err) {
-            toast((err && err.message) || "مش قادر أغيّر الوضع.", true);
+            toast((err && err.message) || t("مش قادر أغيّر الوضع."), true);
           }
         });
         modeMenu.appendChild(chip);
@@ -824,7 +836,7 @@
       const link = state.me && state.me.invite_link;
       if (!link) return;
       const ok = await copyText(link);
-      toast(ok ? "اتنسخ لينك الدعوة ✅" : "مش قادر أنسخ — اضغط مطولًا على اللينك.", !ok);
+      toast(ok ? t("اتنسخ لينك الدعوة ✅") : t("مش قادر أنسخ — اضغط مطولًا على اللينك."), !ok);
     });
     $("share-btn").addEventListener("click", async () => {
       const share = state.me && state.me.share_url;
@@ -866,8 +878,8 @@
 
     if (!tg || !tg.initData) {
       showBlocked(
-        "التطبيق ده بيشتغل جوه بوت «ذكي» على تيليجرام عشان يتحقق من حسابك بأمان. " +
-          "ارجع للبوت واضغط زر «📱 افتح تطبيق ذكي» أو زر القائمة."
+        t("التطبيق ده بيشتغل جوه بوت «ذكي» على تيليجرام عشان يتحقق من حسابك بأمان. ") +
+          t("ارجع للبوت واضغط زر «📱 افتح تطبيق ذكي» أو زر القائمة.")
       );
       return;
     }
@@ -879,7 +891,7 @@
     } catch (err) {
       handleError(err);
       if (!err || err.status !== 401) {
-        showBlocked("مش قادر أوصل للسيرفر دلوقتي. اقفل التطبيق وجرّب تاني.");
+        showBlocked(t("مش قادر أوصل للسيرفر دلوقتي. اقفل التطبيق وجرّب تاني."));
       }
       return;
     }

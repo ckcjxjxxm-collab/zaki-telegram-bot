@@ -855,3 +855,14 @@ b { font-weight: 800; }
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ── مبدّل اللغة (عربي/إنجليزي) ── */
+.hero-actions { display: flex; align-items: center; gap: 8px; }
+.lang-toggle {
+  min-width: 42px;
+  padding: 6px 10px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+html[dir="ltr"] .ask-chat .bubble,
+html[dir="ltr"] .list-item { text-align: left; }

@@ -158,6 +158,16 @@ async def _index(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "service": "tg-ai-bot", "version": "2.0"})
 
 
+async def _i18n_js(request: web.Request) -> web.Response:
+    """قاموس الترجمة المشترك بين التطبيق المصغّر ولوحة الأدمن."""
+    path = Path(__file__).resolve().parent.parent / "web" / "i18n.js"
+    if not path.exists():
+        raise web.HTTPNotFound()
+    return web.FileResponse(
+        path,
+        headers={"Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache"},
+    )
+
 async def _healthz(request: web.Request) -> web.Response:
     """فحص صحة الخدمة: المزوّدين المتاحين وآخر تحديث وصل للبوت."""
     ai = request.app["ai"]
@@ -881,5 +891,6 @@ def setup_web_routes(
     router.add_post("/admin/api/broadcast", admin_broadcast)
     router.add_get("/admin/api/dataset.jsonl", admin_dataset)
 
+    router.add_get("/i18n.js", _i18n_js)
     router.add_static("/app/static", config.mini_dir, name="mini-static")
     router.add_static("/admin/static", config.admin_dir, name="admin-static")

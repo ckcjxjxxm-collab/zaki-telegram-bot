@@ -11,7 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app/static/style.css?v=1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/app/static/app.js?v=1" defer></script>
+  <script src="/i18n.js"></script>
+  <script src="/app/static/app.js?v=2" defer></script>
   <link rel="stylesheet" href="/app/static/premium.css" />
 </head>
 <body>
@@ -63,7 +64,10 @@
             <p class="eyebrow" id="greeting">أهلًا بيك 👋</p>
             <h1 class="hero-name" id="user-name">—</h1>
           </div>
-          <span id="admin-badge" class="badge badge-gold hidden">⭐ أدمن</span>
+          <div class="hero-actions">
+            <button id="lang-toggle" class="chip chip-light lang-toggle" type="button" aria-label="Switch to English">EN</button>
+            <span id="admin-badge" class="badge badge-gold hidden">⭐ أدمن</span>
+          </div>
         </div>
 
         <div class="credits-row">
