@@ -1569,7 +1569,47 @@ async def cmd_unknown(message: Message, bot: Bot, config: Config, db: Database) 
 
 # ────────────────────────── الرد العام على أي نص (آخر حاجة قبل المجهول) ──────────────────────────
 
-@router.message(F.text)
+def _bot_mentioned(message: Message, username: str) -> bool:
+    """هل البوت اتعمله منشن أو حد رد على رسالته؟"""
+    text = (message.text or "").lower()
+    if username and ("@" + username.lower()) in text:
+        return True
+    reply = message.reply_to_message
+    if reply is not None and reply.from_user is not None and reply.from_user.is_bot:
+        return True
+    return False
+
+
+@router.message(F.chat.type.in_({"group", "supergroup"}), F.text)
+async def on_group_text(
+    message: Message,
+    bot: Bot,
+    config: Config,
+    db: Database,
+    ai: AIPool,
+    limiter: RateLimiter,
+    runtime: dict,
+) -> None:
+    """في الجروبات: البوت بيرد بس لما يتعمله منشن أو حد يرد على رسالته."""
+    username = (runtime.get("bot_username") or config.bot_username or "").lstrip("@")
+    if not _bot_mentioned(message, username):
+        return
+    text = (message.text or "")
+    if username:
+        text = text.replace("@" + username, "").replace("@" + username.lower(), "")
+    text = text.strip()
+    if not text:
+        await message.reply(f"اكتب سؤالك بعد المنشن: <code>@{username} سؤالك</code>")
+        return
+    user = await _guard_message(message, bot, config, db)
+    if user is None or not await _rate_ok(message, user, config, limiter):
+        return
+    await _do_chat(
+        message, text[:4000], bot=bot, config=config, db=db, ai=ai, user=user, runtime=runtime
+    )
+
+
+@router.message(F.text, F.chat.type == "private")
 async def on_text(
     message: Message,
     bot: Bot,
