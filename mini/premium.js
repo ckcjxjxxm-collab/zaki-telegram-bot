@@ -105,7 +105,7 @@
       try {
         if (has) {
           mb.setParams({
-            text: "إرسال",
+            text: t("إرسال"),
             has_shine_effect: true,
             color: "#7c5cff",
             text_color: "#ffffff",

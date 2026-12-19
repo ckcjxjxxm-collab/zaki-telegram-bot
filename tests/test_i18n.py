@@ -59,6 +59,38 @@ def js_strings(path: Path) -> list[str]:
     return out
 
 
+CALL = re.compile(r"(?<![A-Za-z0-9_$])(t|tf)\($")
+
+
+def unwrapped_literals(path: Path) -> list[tuple[int, str]]:
+    """نصوص عربية في JS مش ملفوفة في t()/tf() — دي بتفضل عربي في الواجهة الإنجليزية."""
+    source = path.read_text()
+    out: list[tuple[int, str]] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if ch in "\"'`":
+            quote = ch
+            j = i + 1
+            while j < n:
+                if source[j] == "\\":
+                    j += 2
+                    continue
+                if source[j] == quote:
+                    break
+                j += 1
+            literal = source[i : j + 1]
+            body = literal[1:-1]
+            prev = source[:i].rstrip()
+            if AR.search(body) and not CALL.search(prev) and "${" not in body:
+                out.append((source[:i].count("\n") + 1, body[:60]))
+            i = j + 1
+            continue
+        i += 1
+    return out
+
+
 def norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
@@ -103,6 +135,13 @@ def main() -> None:
     ok(not missing_server, "كل نص جاي من السيرفر للتطبيق له ترجمة")
     if missing_server:
         print("\nناقص من السيرفر:", missing_server[:10])
+
+    for rel in ("mini/app.js", "mini/premium.js", "admin_ui/app.js"):
+        loose = unwrapped_literals(ROOT / rel)
+        ok(not loose, f"كل نص عربي في {rel} ملفوف في t()")
+        if loose:
+            for line, body in loose[:8]:
+                print(f"   {rel}:{line} → {body}")
 
     arabic_values = [key for key, value in dictionary.items() if AR.search(str(value))]
     ok(not arabic_values, "مفيش قيمة إنجليزية فيها حروف عربية")

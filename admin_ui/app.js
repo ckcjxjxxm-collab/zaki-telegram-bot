@@ -227,7 +227,7 @@
     try {
       await tryEnter();
       input.value = "";
-      toast("أهلًا بيك في لوحة التحكم 👋", "ok");
+      toast(t("أهلًا بيك في لوحة التحكم 👋"), "ok");
     } catch (err) {
       token = "";
       try {
@@ -432,7 +432,7 @@
     const applyDelta = async () => {
       const delta = parseInt(deltaInput.value, 10);
       if (!delta || Number.isNaN(delta)) {
-        toast("اكتب رقم صحيح للتغيير.", "err");
+        toast(t("اكتب رقم صحيح للتغيير."), "err");
         return;
       }
       await changeCredits(user, { delta });
@@ -453,7 +453,7 @@
     const applySet = async () => {
       const value = parseInt(setInput.value, 10);
       if (value < 0 || Number.isNaN(value)) {
-        toast("اكتب رصيد صحيح من 0 وأعلى.", "err");
+        toast(t("اكتب رصيد صحيح من 0 وأعلى."), "err");
         return;
       }
       await changeCredits(user, { set: value });
@@ -758,7 +758,7 @@
     const input = $("broadcast-text");
     const text = (input.value || "").trim();
     if (!text) {
-      toast("اكتب نص الرسالة الأول.", "err");
+      toast(t("اكتب نص الرسالة الأول."), "err");
       input.focus();
       return;
     }
@@ -777,7 +777,7 @@
         tf("✅ اترسلت لـ {sent} من {total} مستخدم", { sent: res.sent, total: res.total }) +
         (res.failed ? tf(" — فشل {f} (ممكن يكونوا حاظرين البوت).", { f: res.failed }) : ".");
       result.classList.remove("hidden");
-      toast("خلصت الإذاعة 📢", "ok");
+      toast(t("خلصت الإذاعة 📢"), "ok");
     } catch (err) {
       handleError(err);
     } finally {
@@ -807,7 +807,7 @@
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      toast("تم تنزيل الملف 📚", "ok");
+      toast(t("تم تنزيل الملف 📚"), "ok");
     } catch (err) {
       handleError(err);
     } finally {
@@ -865,7 +865,7 @@
     try {
       await loadOverview();
       if (state.activeTab !== "overview") await loadTab(state.activeTab);
-      toast("تم التحديث ✨", "ok");
+      toast(t("تم التحديث ✨"), "ok");
     } finally {
       state.busy = false;
       if (btn) btn.classList.remove("spinning");

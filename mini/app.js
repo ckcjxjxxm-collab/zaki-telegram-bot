@@ -180,7 +180,7 @@
       }
       return true;
     }
-    toast("افتح التطبيق من جوه تيليجرام عشان تبعت الطلب.", true);
+    toast(t("افتح التطبيق من جوه تيليجرام عشان تبعت الطلب."), true);
     return false;
   }
 
@@ -381,7 +381,7 @@
         state.me.facts_count = state.facts.length;
         setText("facts-count-pill", state.facts.length);
       }
-      toast("اتمسحت الحقيقة 🧹");
+      toast(t("اتمسحت الحقيقة 🧹"));
     } catch (err) {
       toast(err.message || t("مش قادر أمسح الحقيقة."), true);
     }
@@ -391,7 +391,7 @@
     const input = $("fact-input");
     const fact = (input.value || "").trim();
     if (!fact) {
-      toast("اكتب الحاجة اللي تحب أفتكرها الأول.", true);
+      toast(t("اكتب الحاجة اللي تحب أفتكرها الأول."), true);
       input.focus();
       return;
     }
@@ -402,7 +402,7 @@
       input.value = "";
       state.facts.unshift({ id: res.id, fact });
       renderFacts();
-      toast("اتحفظت في الذاكرة 🧠");
+      toast(t("اتحفظت في الذاكرة 🧠"));
     } catch (err) {
       toast(err.message || t("مش قادر أحفظ الحقيقة."), true);
     } finally {
@@ -421,7 +421,7 @@
       state.loaded.projects = false;
       if (state.activeTab === "facts") await loadFacts(true);
       if (state.activeTab === "projects") await loadProjects(true);
-      if (showToast) toast("تم التحديث ✨");
+      if (showToast) toast(t("تم التحديث ✨"));
     } catch (err) {
       handleError(err);
     } finally {
@@ -505,18 +505,18 @@
     const whenInput = $("reminder-when");
     const text = (input.value || "").trim();
     if (!text) {
-      toast("اكتب التذكير الأول.", true);
+      toast(t("اكتب التذكير الأول."), true);
       input.focus();
       return;
     }
     if (!whenInput.value) {
-      toast("حدد ميعاد التذكير.", true);
+      toast(t("حدد ميعاد التذكير."), true);
       whenInput.focus();
       return;
     }
     const due = new Date(whenInput.value);
     if (Number.isNaN(due.getTime()) || due.getTime() <= Date.now()) {
-      toast("الميعاد لازم يكون في المستقبل.", true);
+      toast(t("الميعاد لازم يكون في المستقبل."), true);
       return;
     }
     const btn = $("reminder-add");
@@ -530,7 +530,7 @@
       state.reminders.sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
       input.value = "";
       renderReminders();
-      toast("تمام، هنفكّرك في الميعاد ⏰");
+      toast(t("تمام، هنفكّرك في الميعاد ⏰"));
     } catch (err) {
       toast(err.message || t("مش قادر أحفظ التذكير."), true);
     } finally {
@@ -548,7 +548,7 @@
       await api("/api/me/reminders/" + encodeURIComponent(item.id), { method: "DELETE" });
       state.reminders = state.reminders.filter((row) => row.id !== item.id);
       renderReminders();
-      toast("اتمسح التذكير 🧹");
+      toast(t("اتمسح التذكير 🧹"));
     } catch (err) {
       toast(err.message || t("مش قادر أمسح التذكير."), true);
     }
@@ -622,7 +622,7 @@
   function submitSheet() {
     const text = ($("sheet-input").value || "").trim();
     if (!text) {
-      toast("اكتب وصف الطلب الأول.", true);
+      toast(t("اكتب وصف الطلب الأول."), true);
       $("sheet-input").focus();
       return;
     }
@@ -681,7 +681,7 @@
     const sendAsk = async () => {
       const text = (askInput.value || "").trim();
       if (!text) {
-        toast("اكتب سؤالك الأول.", true);
+        toast(t("اكتب سؤالك الأول."), true);
         askInput.focus();
         return;
       }
@@ -804,7 +804,7 @@
           input.value = item.prompt;
           input.focus();
           input.scrollIntoView({ behavior: "smooth", block: "center" });
-          toast("كمّل التفاصيل بعد البرومبت ✍️");
+          toast(t("كمّل التفاصيل بعد البرومبت ✍️"));
         });
         wrap.appendChild(chip);
       });
