@@ -1584,6 +1584,9 @@ async def cmd_lang(message: Message, db: Database) -> None:
     if user is None:
         await message.answer(i18n.t("ابعت /start الأول."))
         return
+    if not i18n.CATALOG:  # لسه بنترجم نصوص البوت — منعرضش تبديل نصفي
+        await message.answer(i18n.t("الترجمة لسه مش جاهزة. البوت بيتكلم عربي دلوقتي."))
+        return
     current = await i18n.lang_for(db, message.from_user.id)
     await message.answer(
         i18n.tf("اللغة الحالية: {lang}\nاختار لغة البوت:", lang="العربية" if current == "ar" else "English"),
