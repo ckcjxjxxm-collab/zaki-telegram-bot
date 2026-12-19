@@ -12,6 +12,7 @@ import asyncio
 import json
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -297,6 +298,55 @@ async def main() -> None:
             ok(resp.status == 404, "مسح حقيقة ممسوحة → 404")
             resp, data = await send_json("DELETE", "/api/me/facts/abc", {}, {"X-Telegram-Init-Data": init_a})
             ok(resp.status == 400, "رقم حقيقة غير صالح → 400")
+
+            # ── التذكيرات ──
+            print("▶ تذكيرات التطبيق (API)")
+            resp, data = await get_json("/api/me/reminders", {"X-Telegram-Init-Data": init_a})
+            ok(resp.status == 200 and data["reminders"] == [], "مفيش تذكيرات في البداية")
+            soon = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+            resp, data = await send_json(
+                "POST",
+                "/api/me/reminders",
+                {"text": "اتصل بالدكتور", "due_at": soon},
+                {"X-Telegram-Init-Data": init_a},
+            )
+            ok(
+                resp.status == 200
+                and isinstance(data.get("id"), int)
+                and data["reminder"]["text"] == "اتصل بالدكتور",
+                "إضافة تذكير",
+            )
+            reminder_id = data["id"]
+            resp, data = await send_json(
+                "POST", "/api/me/reminders", {"text": "  ", "due_at": soon}, {"X-Telegram-Init-Data": init_a}
+            )
+            ok(resp.status == 400, "تذكير فاضي → 400")
+            past = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+            resp, data = await send_json(
+                "POST", "/api/me/reminders", {"text": "قديم", "due_at": past}, {"X-Telegram-Init-Data": init_a}
+            )
+            ok(resp.status == 400, "ميعاد في الماضي → 400")
+            far = (datetime.now(timezone.utc) + timedelta(days=31)).isoformat()
+            resp, data = await send_json(
+                "POST", "/api/me/reminders", {"text": "بعيد", "due_at": far}, {"X-Telegram-Init-Data": init_a}
+            )
+            ok(resp.status == 400, "أبعد من 30 يوم → 400")
+            resp, data = await send_json(
+                "POST", "/api/me/reminders", {"text": "بلا ميعاد"}, {"X-Telegram-Init-Data": init_a}
+            )
+            ok(resp.status == 400, "من غير ميعاد → 400")
+            resp, data = await get_json("/api/me/reminders", {"X-Telegram-Init-Data": init_a})
+            ok(resp.status == 200 and len(data["reminders"]) == 1, "التذكير ظاهر لصاحبه")
+            resp, data = await get_json("/api/me/reminders", {"X-Telegram-Init-Data": init_b})
+            ok(resp.status == 200 and data["reminders"] == [], "عزل التذكيرات بين المستخدمين")
+            resp, data = await send_json(
+                "DELETE", f"/api/me/reminders/{reminder_id}", {}, {"X-Telegram-Init-Data": init_b}
+            )
+            ok(resp.status == 404, "مستخدم تاني مش قادر يمسح تذكير غيره")
+            resp, data = await send_json(
+                "DELETE", f"/api/me/reminders/{reminder_id}", {}, {"X-Telegram-Init-Data": init_a}
+            )
+            ok(resp.status == 200 and data["ok"], "مسح تذكير")
 
             # حد 100 حقيقة
             init_c = sign_init_data(NAME_C, TOKEN)

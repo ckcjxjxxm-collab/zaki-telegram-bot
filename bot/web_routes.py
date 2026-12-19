@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from aiohttp import web
@@ -527,6 +528,77 @@ async def api_me_facts_delete(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+# ── تذكيرات التطبيق المصغّر ──
+
+async def api_me_reminders_get(request: web.Request) -> web.Response:
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    rows = await request.app["db"].user_reminders(auth["id"], limit=50)
+    return web.json_response({"reminders": rows}, dumps=_dumps)
+
+
+async def api_me_reminders_add(request: web.Request) -> web.Response:
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    db: Database = request.app["db"]
+    user = await db.get_user(auth["id"])
+    if user is None or user["banned"]:
+        return _json_error(403, "حسابك موقوف.")
+    data, error = await _read_json(request)
+    if error:
+        return error
+    text = str(data.get("text") or "").strip()
+    if not text:
+        return _json_error(400, "اكتب التذكير الأول.")
+    if len(text) > 400:
+        return _json_error(400, "التذكير أطول من 400 حرف.")
+    raw_due = str(data.get("due_at") or "").strip()
+    try:
+        due = datetime.fromisoformat(raw_due.replace("Z", "+00:00"))
+    except ValueError:
+        return _json_error(400, "الميعاد مش صالح.")
+    if due.tzinfo is None:
+        due = due.replace(tzinfo=timezone.utc)
+    due = due.astimezone(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if due <= now:
+        return _json_error(400, "الميعاد لازم يكون في المستقبل.")
+    if due - now > timedelta(days=30):
+        return _json_error(400, "أقصى مدة للتذكير 30 يوم.")
+    reminder_id = await db.add_reminder(auth["id"], text, due.isoformat(timespec="seconds"))
+    return web.json_response(
+        {
+            "ok": True,
+            "id": reminder_id,
+            "reminder": {
+                "id": reminder_id,
+                "text": text,
+                "due_at": due.isoformat(timespec="seconds"),
+            },
+        },
+        dumps=_dumps,
+    )
+
+
+async def api_me_reminders_delete(request: web.Request) -> web.Response:
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    reminder_id = _to_int(request.match_info.get("reminder_id", ""))
+    if reminder_id is None:
+        return _json_error(400, "رقم غير صالح.")
+    db: Database = request.app["db"]
+    user = await db.get_user(auth["id"])
+    if user is None or user["banned"]:
+        return _json_error(403, "حسابك موقوف.")
+    if not await db.delete_reminder(auth["id"], reminder_id):
+        return _json_error(404, "التذكير مش موجود.")
+    return web.json_response({"ok": True})
+
+
+
 # ────────────────────────── API لوحة الأدمن ──────────────────────────
 
 def _admin_guard(request: web.Request):
@@ -793,6 +865,9 @@ def setup_web_routes(
     router.add_get("/api/me/facts", api_me_facts_get)
     router.add_post("/api/me/facts", api_me_facts_add)
     router.add_delete("/api/me/facts/{fact_id}", api_me_facts_delete)
+    router.add_get("/api/me/reminders", api_me_reminders_get)
+    router.add_post("/api/me/reminders", api_me_reminders_add)
+    router.add_delete("/api/me/reminders/{reminder_id}", api_me_reminders_delete)
 
     # API لوحة الأدمن (initData أدمن أو ADMIN_PANEL_TOKEN)
     router.add_get("/admin/api/overview", admin_overview)

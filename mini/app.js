@@ -13,7 +13,8 @@
     me: null,
     facts: [],
     projects: [],
-    loaded: { facts: false, projects: false },
+    reminders: [],
+    loaded: { facts: false, projects: false, reminders: false },
     activeTab: "home",
     sheetType: "app",
     busy: false,
@@ -439,6 +440,118 @@
     toast((err && err.message) || "حصلت مشكلة، جرّب تاني.", true);
   }
 
+  // ────────────────────────── التذكيرات ──────────────────────────
+
+  function formatDue(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return String(iso || "");
+    try {
+      return date.toLocaleString("ar-EG", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch (err) {
+      return date.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+
+  function renderReminders() {
+    const list = $("reminders-list");
+    const empty = $("reminders-empty");
+    const rows = state.reminders || [];
+    list.textContent = "";
+    empty.classList.toggle("hidden", rows.length > 0);
+    setText("reminders-count-pill", rows.length);
+    rows.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "list-item";
+
+      const text = document.createElement("div");
+      text.className = "fact-text";
+      text.textContent = item.text;
+
+      const when = document.createElement("div");
+      when.className = "muted small";
+      when.textContent = "⏰ " + formatDue(item.due_at);
+      text.appendChild(when);
+
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "del-btn";
+      del.setAttribute("aria-label", "مسح التذكير");
+      del.textContent = "🗑️";
+      del.addEventListener("click", () => deleteReminder(item));
+
+      row.appendChild(text);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  async function loadReminders(force) {
+    if (state.loaded.reminders && !force) return;
+    const data = await api("/api/me/reminders");
+    state.reminders = data.reminders || [];
+    state.loaded.reminders = true;
+    renderReminders();
+  }
+
+  async function addReminder() {
+    const input = $("reminder-input");
+    const whenInput = $("reminder-when");
+    const text = (input.value || "").trim();
+    if (!text) {
+      toast("اكتب التذكير الأول.", true);
+      input.focus();
+      return;
+    }
+    if (!whenInput.value) {
+      toast("حدد ميعاد التذكير.", true);
+      whenInput.focus();
+      return;
+    }
+    const due = new Date(whenInput.value);
+    if (Number.isNaN(due.getTime()) || due.getTime() <= Date.now()) {
+      toast("الميعاد لازم يكون في المستقبل.", true);
+      return;
+    }
+    const btn = $("reminder-add");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/me/reminders", {
+        method: "POST",
+        body: { text, due_at: due.toISOString() },
+      });
+      state.reminders.push(res.reminder);
+      state.reminders.sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
+      input.value = "";
+      renderReminders();
+      toast("تمام، هنفكّرك في الميعاد ⏰");
+    } catch (err) {
+      toast(err.message || "مش قادر أحفظ التذكير.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteReminder(item) {
+    const ok =
+      tg && typeof tg.showConfirm === "function"
+        ? await new Promise((resolve) => tg.showConfirm("أمسح التذكير ده؟", resolve))
+        : window.confirm("أمسح التذكير ده؟");
+    if (!ok) return;
+    try {
+      await api("/api/me/reminders/" + encodeURIComponent(item.id), { method: "DELETE" });
+      state.reminders = state.reminders.filter((row) => row.id !== item.id);
+      renderReminders();
+      toast("اتمسح التذكير 🧹");
+    } catch (err) {
+      toast(err.message || "مش قادر أمسح التذكير.", true);
+    }
+  }
+
   // ────────────────────────── التابات ──────────────────────────
 
   async function switchTab(name) {
@@ -454,6 +567,7 @@
     try {
       if (name === "facts") await loadFacts(false);
       if (name === "projects") await loadProjects(false);
+      if (name === "reminders") await loadReminders(false);
     } catch (err) {
       handleError(err);
     }
@@ -681,6 +795,29 @@
         addFact();
       }
     });
+
+    // التذكيرات
+    $("reminder-add").addEventListener("click", addReminder);
+    $("reminder-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addReminder();
+      }
+    });
+    if ($("reminder-when") && !$("reminder-when").value) {
+      const soon = new Date(Date.now() + 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      $("reminder-when").value =
+        soon.getFullYear() +
+        "-" +
+        pad(soon.getMonth() + 1) +
+        "-" +
+        pad(soon.getDate()) +
+        "T" +
+        pad(soon.getHours()) +
+        ":" +
+        pad(soon.getMinutes());
+    }
 
     // الدعوات
     $("copy-link").addEventListener("click", async () => {

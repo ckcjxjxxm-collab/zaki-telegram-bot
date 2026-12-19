@@ -103,6 +103,7 @@
         <button class="tab active" type="button" role="tab" data-tab="home" aria-selected="true">🏠 الرئيسية</button>
         <button class="tab" type="button" role="tab" data-tab="facts" aria-selected="false">🧠 الذاكرة</button>
         <button class="tab" type="button" role="tab" data-tab="projects" aria-selected="false">📁 أعمالي</button>
+        <button class="tab" type="button" role="tab" data-tab="reminders" aria-selected="false">⏰ التذكيرات</button>
         <button class="tab" type="button" role="tab" data-tab="invite" aria-selected="false">🎁 الدعوات</button>
       </nav>
 
@@ -261,6 +262,30 @@
             </ol>
           </div>
         </section>
+        <!-- التذكيرات -->
+        <section id="tab-reminders" class="tab-panel hidden" role="tabpanel">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>⏰ تذكيراتك</h3>
+              <span class="pill" id="reminders-count-pill">0</span>
+            </div>
+            <p class="muted small">اكتب التذكير وحدد الميعاد — البوت هيبعتلك رسالة في وقته.</p>
+            <div class="inline-form">
+              <input id="reminder-input" type="text" maxlength="400" placeholder="مثال: اتصل بالدكتور بكرة الصبح">
+            </div>
+            <div class="inline-form">
+              <input id="reminder-when" type="datetime-local">
+              <button id="reminder-add" class="btn btn-primary" type="button">ذكّرني</button>
+            </div>
+            <p class="cost-hint">الميعاد بتوقيت جهازك · أقصى مدة 30 يوم</p>
+          </div>
+          <div id="reminders-list" class="list"></div>
+          <div id="reminders-empty" class="empty hidden">
+            <span>⏰</span>
+            <p>مفيش تذكيرات لسه.<br>اكتب تذكير وحدد ميعاد واضغط «ذكّرني».</p>
+          </div>
+        </section>
+
       </main>
 
       <footer class="footer">
