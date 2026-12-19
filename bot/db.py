@@ -79,6 +79,25 @@ CREATE TABLE IF NOT EXISTS usage (
     created_at  TEXT    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_usage_action ON usage (action);
+
+CREATE TABLE IF NOT EXISTS conversations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    title       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS reminders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    text        TEXT    NOT NULL,
+    due_at      TEXT    NOT NULL,
+    sent        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders (sent, due_at);
 """
 
 
@@ -102,7 +121,17 @@ class Database:
         self._conn = await aiosqlite.connect(self.path)
         self._conn.row_factory = aiosqlite.Row
         await self._conn.executescript(SCHEMA)
+        await self._migrate()
         await self._conn.commit()
+
+    async def _migrate(self) -> None:
+        """ترقيات خفيفة للقواعد القديمة (بدون فقدان بيانات)."""
+        cursor = await self.conn.execute("PRAGMA table_info(messages)")
+        columns = {row[1] for row in await cursor.fetchall()}
+        if "conv_id" not in columns:
+            await self.conn.execute(
+                "ALTER TABLE messages ADD COLUMN conv_id INTEGER NOT NULL DEFAULT 0"
+            )
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -305,24 +334,118 @@ class Database:
 
     # ───────────── المحادثة ─────────────
 
-    async def add_message(self, user_id: int, role: str, content: str) -> None:
+    async def add_message(
+        self, user_id: int, role: str, content: str, conv_id: int = 0
+    ) -> None:
         await self.conn.execute(
-            "INSERT INTO messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-            (user_id, role, content, _now()),
+            "INSERT INTO messages (user_id, role, content, created_at, conv_id)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (user_id, role, content, _now(), int(conv_id)),
         )
         await self.conn.commit()
 
-    async def history(self, user_id: int, limit: int = 12) -> list[dict]:
+    async def history(self, user_id: int, limit: int = 12, conv_id: int = 0) -> list[dict]:
         rows = await self._fetchall(
-            "SELECT role, content FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT ?",
-            (user_id, limit),
+            "SELECT role, content FROM messages WHERE user_id = ? AND conv_id = ?"
+            " ORDER BY id DESC LIMIT ?",
+            (user_id, int(conv_id), limit),
         )
         return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
 
-    async def clear_history(self, user_id: int) -> int:
-        cursor = await self.conn.execute("DELETE FROM messages WHERE user_id = ?", (user_id,))
+    async def clear_history(self, user_id: int, conv_id: int | None = None) -> int:
+        if conv_id is None:
+            cursor = await self.conn.execute(
+                "DELETE FROM messages WHERE user_id = ?", (user_id,)
+            )
+        else:
+            cursor = await self.conn.execute(
+                "DELETE FROM messages WHERE user_id = ? AND conv_id = ?",
+                (user_id, int(conv_id)),
+            )
         await self.conn.commit()
         return cursor.rowcount
+
+    # ───────────── المحادثات المتعددة ─────────────
+
+    async def new_conversation(self, user_id: int, title: str = "") -> dict:
+        now = _now()
+        cursor = await self.conn.execute(
+            "INSERT INTO conversations (user_id, title, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?)",
+            (user_id, title.strip()[:80], now, now),
+        )
+        await self.conn.commit()
+        return {"id": int(cursor.lastrowid), "title": title.strip()[:80], "updated_at": now}
+
+    async def touch_conversation(self, conv_id: int, title: str = "") -> None:
+        if title:
+            await self.conn.execute(
+                "UPDATE conversations SET updated_at = ?, title = ? WHERE id = ?",
+                (_now(), title.strip()[:80], int(conv_id)),
+            )
+        else:
+            await self.conn.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?", (_now(), int(conv_id))
+            )
+        await self.conn.commit()
+
+    async def list_conversations(self, user_id: int, limit: int = 10) -> list[dict]:
+        return await self._fetchall(
+            "SELECT c.id, c.title, c.updated_at,"
+            " (SELECT COUNT(*) FROM messages m WHERE m.conv_id = c.id) AS messages"
+            " FROM conversations c WHERE c.user_id = ? ORDER BY c.updated_at DESC LIMIT ?",
+            (user_id, int(limit)),
+        )
+
+    async def get_conversation(self, user_id: int, conv_id: int) -> dict | None:
+        return await self._fetchone(
+            "SELECT * FROM conversations WHERE id = ? AND user_id = ?",
+            (int(conv_id), user_id),
+        )
+
+    async def delete_conversation(self, user_id: int, conv_id: int) -> None:
+        await self.conn.execute(
+            "DELETE FROM messages WHERE user_id = ? AND conv_id = ?", (user_id, int(conv_id))
+        )
+        await self.conn.execute(
+            "DELETE FROM conversations WHERE id = ? AND user_id = ?", (int(conv_id), user_id)
+        )
+        await self.conn.commit()
+
+    # ───────────── التذكيرات ─────────────
+
+    async def add_reminder(self, user_id: int, text: str, due_at: str) -> int:
+        cursor = await self.conn.execute(
+            "INSERT INTO reminders (user_id, text, due_at, created_at) VALUES (?, ?, ?, ?)",
+            (user_id, text.strip()[:500], due_at, _now()),
+        )
+        await self.conn.commit()
+        return int(cursor.lastrowid)
+
+    async def due_reminders(self, now_iso: str, limit: int = 20) -> list[dict]:
+        return await self._fetchall(
+            "SELECT id, user_id, text, due_at FROM reminders"
+            " WHERE sent = 0 AND due_at <= ? ORDER BY due_at LIMIT ?",
+            (now_iso, int(limit)),
+        )
+
+    async def mark_reminder_sent(self, reminder_id: int) -> None:
+        await self.conn.execute("UPDATE reminders SET sent = 1 WHERE id = ?", (int(reminder_id),))
+        await self.conn.commit()
+
+    async def user_reminders(self, user_id: int, limit: int = 10) -> list[dict]:
+        return await self._fetchall(
+            "SELECT id, text, due_at FROM reminders WHERE user_id = ? AND sent = 0"
+            " ORDER BY due_at LIMIT ?",
+            (user_id, int(limit)),
+        )
+
+    async def delete_reminder(self, user_id: int, reminder_id: int) -> bool:
+        cursor = await self.conn.execute(
+            "DELETE FROM reminders WHERE id = ? AND user_id = ?", (int(reminder_id), user_id)
+        )
+        await self.conn.commit()
+        return cursor.rowcount > 0
 
     # ───────────── التقييمات (بيانات التدريب) ─────────────
 

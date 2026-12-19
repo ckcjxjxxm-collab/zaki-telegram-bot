@@ -47,6 +47,8 @@ def home_kb(is_admin: bool) -> InlineKeyboardMarkup:
         [_btn("💬 اسأل سؤال", "menu:howto"), _btn("🖼️ اقرا صورة", "menu:howto_photo")],
         [_btn("📄 حلّل ملف", "menu:howto_file"), _btn("🧠 المزوّد والموديل", "menu:models")],
         [_btn("📊 حالة المزوّدين", "menu:providers"), _btn("👤 حسابي", "menu:account")],
+        [_btn("🎭 الوضع", "menu:modes"), _btn("🗂️ المحادثات", "menu:chats")],
+        [_btn("📚 مكتبة البرومبتات", "menu:library"), _btn("⏰ تذكيراتي", "menu:reminders")],
         [_btn("❓ مساعدة", "menu:help")],
     ]
     if is_admin:
@@ -154,6 +156,11 @@ def help_text(reward: int) -> str:
         "• <code>/file وصف</code> — يبني أي ملف ويرجعه\n"
         "• <code>/remember نص</code> · <code>/facts</code> · <code>/clear</code> — الذاكرة\n"
         "• <code>/credits</code> · <code>/invite</code> — النقاط والدعوات\n"
+        "• <code>/mode</code> — تغيير أسلوب الرد (مبرمج · مدرّس · مترجم · كاتب · مختصر)\n"
+        "• <code>/new</code> · <code>/chats</code> — محادثة جديدة / التبديل بين المحادثات\n"
+        "• <code>/prompts</code> — مكتبة برومبتات جاهزة\n"
+        "• <code>/image وصف</code> — توليد صورة\n"
+        "• <code>/remind 10m نص</code> · <code>/reminders</code> — تذكيرات\n"
         "• <code>/menu</code> — تفتح القائمة دي في أي وقت\n\n"
         f"🎁 كل صاحب تدعوه: <b>+{int(reward)}</b> رسالة"
     )
@@ -205,3 +212,99 @@ HOWTO = {
 
 def howto_kb() -> InlineKeyboardMarkup:
     return _kb([[_btn("◀️ رجوع", "menu:home")]])
+
+
+# ───────────────────────── الأوضاع (الشخصيات) ─────────────────────────
+
+def modes_text(current: str, label: str, hint: str) -> str:
+    return (
+        "🎭 <b>وضع الرد</b>\n"
+        f"الوضع الحالي: <b>{label}</b>\n"
+        f"{hint}\n\n"
+        "اختار وضع تاني وأنا هغيّر أسلوب الردود على طول:"
+    )
+
+
+def modes_kb(modes: dict, current: str) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    row: list[InlineKeyboardButton] = []
+    for key, info in modes.items():
+        mark = "✅ " if key == current else ""
+        row.append(_btn(f"{mark}{info['emoji']} {info['label']}", f"mode:{key}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    rows.append(_back_row())
+    return _kb(rows)
+
+
+# ───────────────────────── المحادثات ─────────────────────────
+
+def chats_text(rows: list[dict], active: int) -> str:
+    if not rows:
+        return (
+            "🗂️ <b>محادثاتك</b>\n\n"
+            "مفيش محادثات محفوظة لسه. اضغط «محادثة جديدة» وابدأ موضوع جديد، "
+            "وكل محادثة ليها ذاكرة لوحدها."
+        )
+    lines = []
+    for row in rows:
+        mark = "🟢 " if int(row["id"]) == active else ""
+        title = row["title"] or "بدون عنوان"
+        lines.append(f"{mark}<b>{html.escape(title)}</b> — {row['messages']} رسالة")
+    return "🗂️ <b>محادثاتك</b>\n\n" + "\n".join(lines) + "\n\nاختار محادثة تكمّل فيها:"
+
+
+def chats_kb(rows: list[dict], active: int) -> InlineKeyboardMarkup:
+    kb_rows = [[_btn("➕ محادثة جديدة", "chat:new")]]
+    for row in rows[:8]:
+        mark = "🟢 " if int(row["id"]) == active else ""
+        title = (row["title"] or "بدون عنوان")[:28]
+        kb_rows.append([_btn(f"{mark}{title}", f"chat:{row['id']}")])
+    kb_rows.append(_back_row())
+    return _kb(kb_rows)
+
+
+# ───────────────────────── مكتبة البرومبتات ─────────────────────────
+
+def library_text(items: list[dict]) -> str:
+    return (
+        "📚 <b>مكتبة البرومبتات</b>\n"
+        "اختار واحد وأنا أجهّز الطلب — تكتب التفاصيل بعده في رسالة واحدة:\n\n"
+        + "\n".join(f"{item['emoji']} {item['title']}" for item in items)
+    )
+
+
+def library_kb(items: list[dict]) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    row: list[InlineKeyboardButton] = []
+    for item in items:
+        row.append(_btn(f"{item['emoji']} {item['title']}", f"lib:{item['key']}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    rows.append(_back_row())
+    return _kb(rows)
+
+
+# ───────────────────────── التذكيرات ─────────────────────────
+
+def reminders_text(rows: list[dict]) -> str:
+    if not rows:
+        return (
+            "⏰ <b>تذكيراتك</b>\n\n"
+            "مفيش تذكيرات. اكتب <code>/remind 10m اتصور بالدوا</code> "
+            "وأنا هبعتلك التذكير في ميعاده."
+        )
+    lines = [f"• <code>{row['id']}</code> {html.escape(row['text'])} — {row['due_at']}" for row in rows]
+    return "⏰ <b>تذكيراتك</b>\n\n" + "\n".join(lines)
+
+
+def reminders_kb(rows: list[dict]) -> InlineKeyboardMarkup:
+    kb_rows = [[_btn(f"❌ {row['text'][:26]}", f"rem:{row['id']}")] for row in rows[:6]]
+    kb_rows.append(_back_row())
+    return _kb(kb_rows)

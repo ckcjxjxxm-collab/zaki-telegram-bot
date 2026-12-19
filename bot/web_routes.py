@@ -16,7 +16,7 @@ from aiohttp import web
 from . import accounts, prompts, webapp_auth
 from .config import Config
 from .db import Database
-from .quota import costs_dict
+from .quota import cost_for, costs_dict
 
 logger = logging.getLogger(__name__)
 
@@ -362,6 +362,72 @@ async def api_me(request: web.Request) -> web.Response:
     )
 
 
+async def api_ask(request: web.Request) -> web.Response:
+    """سؤال من التطبيق المصغّر نفسه — نفس مسار الشات في البوت بنفس التكلفة."""
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    config: Config = request.app["config"]
+    db: Database = request.app["db"]
+    ai = request.app["ai"]
+    bot = request.app["bot"]
+
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - جسم مش JSON
+        return _json_error(400, "طلب غير صالح.")
+    text = str((body or {}).get("text", "")).strip()[:4000]
+    if not text:
+        return _json_error(400, "اكتب سؤالك الأول.")
+
+    user, _ = await db.ensure_user(
+        auth["id"], auth["username"], auth["first_name"], config.welcome_credits
+    )
+    if user["banned"]:
+        return _json_error(403, "حسابك موقوف.")
+
+    is_admin = auth["id"] in config.admin_ids
+    if config.required_channel and not is_admin:
+        if not await _channel_ok(bot, config.required_channel, auth["id"]):
+            return _json_error(403, "لازم تكون مشترك في قناة البوت الأول.")
+
+    cost = 0 if is_admin else cost_for(config.costs, "chat")
+    if cost > 0:
+        if user["credits"] < cost or not await db.try_spend(auth["id"], cost):
+            return _json_error(402, "رصيدك خلص. ادعي صحابك من تاب «الدعوات» وترجعلك رسايل.")
+
+    mode = await db.get_pref(auth["id"], "mode") or prompts.DEFAULT_MODE
+    facts = await db.relevant_facts(auth["id"], text)
+    history = await db.history(auth["id"], config.max_history, 0)
+    messages = [
+        {"role": "system", "content": prompts.build_chat_system(facts, mode)},
+        *history,
+        {"role": "user", "content": text},
+    ]
+    try:
+        answer = await ai.chat(messages, prefer=await db.get_pref(auth["id"], "provider"))
+    except Exception as exc:  # noqa: BLE001 - فشل كل المزوّدين
+        if cost > 0:
+            await db.add_credits(auth["id"], cost)
+        logger.warning("ask من التطبيق فشل: %s", exc)
+        return _json_error(502, "المزوّدين مش متاحين دلوقتي. جرّب تاني بعد شوية.")
+
+    await db.add_message(auth["id"], "user", text, 0)
+    await db.add_message(auth["id"], "assistant", answer, 0)
+    await db.add_feedback(auth["id"], text, answer)
+    if cost > 0:
+        await db.record_usage(auth["id"], "chat", cost)
+    profile = await db.user_profile(auth["id"])
+    return web.json_response(
+        {
+            "answer": answer,
+            "credits": profile.get("credits", 0),
+            "mode": mode,
+            "cost": cost,
+        }
+    )
+
+
 async def api_me_projects(request: web.Request) -> web.Response:
     auth = _mini_user(request)
     if auth is None:
@@ -694,6 +760,7 @@ def setup_web_routes(
 
     # API التطبيق المصغّر (مصادقة Telegram WebApp initData)
     router.add_get("/api/me", api_me)
+    router.add_post("/api/ask", api_ask)
     router.add_get("/api/me/projects", api_me_projects)
     router.add_get("/api/me/facts", api_me_facts_get)
     router.add_post("/api/me/facts", api_me_facts_add)

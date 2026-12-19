@@ -519,16 +519,64 @@
       });
     });
 
-    // السؤال الرئيسي
+    // السؤال الرئيسي — بيتبعت للسيرفر والرد بيظهر هنا
     const askInput = $("ask-input");
-    const sendAsk = () => {
+    const askChat = $("ask-chat");
+    let asking = false;
+
+    function bubble(role, text) {
+      if (!askChat) return null;
+      const row = document.createElement("div");
+      row.className = "bubble-row " + (role === "me" ? "me" : "bot");
+      const el = document.createElement("div");
+      el.className = "bubble";
+      el.textContent = text;
+      row.appendChild(el);
+      askChat.appendChild(row);
+      askChat.scrollTop = askChat.scrollHeight;
+      return row;
+    }
+
+    function typingBubble() {
+      if (!askChat) return null;
+      const row = document.createElement("div");
+      row.className = "bubble-row bot typing-row";
+      row.innerHTML = '<div class="bubble typing"><span></span><span></span><span></span></div>';
+      askChat.appendChild(row);
+      askChat.scrollTop = askChat.scrollHeight;
+      return row;
+    }
+
+    const sendAsk = async () => {
       const text = (askInput.value || "").trim();
       if (!text) {
         toast("اكتب سؤالك الأول.", true);
         askInput.focus();
         return;
       }
-      sendToBot({ type: "ask", text });
+      if (asking) return;
+      asking = true;
+      const btn = $("ask-send");
+      btn.classList.add("busy");
+      askInput.value = "";
+      bubble("me", text);
+      const pending = typingBubble();
+      try {
+        const data = await api("/api/ask", { method: "POST", body: { text } });
+        if (pending) pending.remove();
+        bubble("bot", data.answer || "");
+        if (typeof data.credits === "number") {
+          const el = $("credits-value");
+          if (el) el.textContent = String(data.credits);
+        }
+      } catch (err) {
+        if (pending) pending.remove();
+        bubble("bot", "⚠️ " + ((err && err.message) || "حصلت مشكلة."));
+      } finally {
+        asking = false;
+        btn.classList.remove("busy");
+        askInput.focus();
+      }
     };
     $("ask-send").addEventListener("click", sendAsk);
     askInput.addEventListener("keydown", (event) => {

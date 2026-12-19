@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
+from datetime import datetime, timezone
 
 import httpx
 
@@ -18,7 +20,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import MenuButtonWebApp, WebAppInfo
+from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler
 from aiohttp import web
 
@@ -116,6 +118,23 @@ def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
             except Exception as exc:  # noqa: BLE001 - تنبيه بس
                 logger.warning("self-ping فشل: %s", exc)
 
+    async def reminder_loop() -> None:
+        """كل 20 ثانية: يبعت أي تذكير ميعاده جيه."""
+        while True:
+            await asyncio.sleep(20)
+            try:
+                now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                for row in await db.due_reminders(now_iso):
+                    try:
+                        await bot.send_message(
+                            row["user_id"], "⏰ <b>تذكير</b>\n" + html.escape(row["text"])
+                        )
+                    except Exception as exc:  # noqa: BLE001 - مستخدم حاجب البوت مثلًا
+                        logger.warning("تذكير %s فشل: %s", row["id"], exc)
+                    await db.mark_reminder_sent(row["id"])
+            except Exception as exc:  # noqa: BLE001 - الحلقة متقفش
+                logger.warning("حلقة التذكيرات: %s", exc)
+
     async def on_startup(_: web.Application) -> None:
         await db.connect()
         try:
@@ -129,6 +148,29 @@ def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
             drop_pending_updates=True,
             allowed_updates=dispatcher.resolve_used_update_types(),
         )
+        try:
+            await bot.set_my_commands(
+                [
+                    BotCommand(command="start", description="ابدأ من الأول"),
+                    BotCommand(command="menu", description="القائمة والأزرار"),
+                    BotCommand(command="mode", description="غيّر أسلوب الرد"),
+                    BotCommand(command="new", description="محادثة جديدة"),
+                    BotCommand(command="chats", description="محادثاتي"),
+                    BotCommand(command="prompts", description="مكتبة برومبتات"),
+                    BotCommand(command="image", description="ولّد صورة"),
+                    BotCommand(command="remind", description="تذكير"),
+                    BotCommand(command="reminders", description="تذكيراتي"),
+                    BotCommand(command="app", description="ابني تطبيق صغير"),
+                    BotCommand(command="bot", description="ابني بوت تيليجرام"),
+                    BotCommand(command="file", description="ابني ملف"),
+                    BotCommand(command="remember", description="خلّيني أفتكر حاجة"),
+                    BotCommand(command="credits", description="رصيدي"),
+                    BotCommand(command="invite", description="ادعُ صحابك"),
+                    BotCommand(command="help", description="مساعدة"),
+                ]
+            )
+        except Exception as exc:  # noqa: BLE001 - مش حرج
+            logger.warning("تعذر ضبط أوامر البوت: %s", exc)
         if config.public_url.startswith("https://"):
             try:
                 await bot.set_chat_menu_button(
@@ -139,6 +181,7 @@ def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
                 )
             except Exception as exc:
                 logger.warning("تعذر ضبط زر القائمة للتطبيق المصغّر: %s", exc)
+        keepalive["reminders"] = asyncio.create_task(reminder_loop())
         if config.keepalive_minutes and config.public_url.startswith("http"):
             keepalive["task"] = asyncio.create_task(
                 keepalive_loop(config.public_url, config.keepalive_minutes)
@@ -152,9 +195,10 @@ def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
         )
 
     async def on_cleanup(_: web.Application) -> None:
-        task = keepalive.get("task")
-        if task is not None:
-            task.cancel()
+        for key in ("task", "reminders"):
+            task = keepalive.get(key)
+            if task is not None:
+                task.cancel()
         await pool.close()
         await db.close()
         await bot.session.close()

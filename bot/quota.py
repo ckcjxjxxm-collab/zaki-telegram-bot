@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-ACTIONS = ("chat", "vision", "file", "app", "bot")
+ACTIONS = ("chat", "vision", "file", "app", "bot", "image")
 
 
 @dataclass(frozen=True)
@@ -14,6 +14,7 @@ class Costs:
     file: int = 2      # تحليل ملف
     app: int = 4       # بناء ميني أب
     bot: int = 4       # بناء بوت
+    image: int = 2     # توليد صورة
 
 
 def cost_for(costs: Costs, action: str) -> int:

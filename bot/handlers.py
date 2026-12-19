@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatAction
@@ -737,10 +738,16 @@ async def _do_chat(
     if charge < 0:
         return
     user_id = user["user_id"]
+    template = await db.get_pref(user_id, "pending_prompt")
+    if template:
+        text = template + text
+        await db.delete_pref(user_id, "pending_prompt")
     facts = await db.relevant_facts(user_id, text)
-    history = await db.history(user_id, config.max_history)
+    mode = await _mode(db, user_id)
+    conv_id = await _active_conv(db, user_id)
+    history = await db.history(user_id, config.max_history, conv_id)
     messages = [
-        {"role": "system", "content": prompts.build_chat_system(facts)},
+        {"role": "system", "content": prompts.build_chat_system(facts, mode)},
         *history,
         {"role": "user", "content": text},
     ]
@@ -755,8 +762,10 @@ async def _do_chat(
         await message.answer("⚠️ " + html.escape(str(exc)))
         return
 
-    await db.add_message(user_id, "user", text)
-    await db.add_message(user_id, "assistant", reply)
+    await db.add_message(user_id, "user", text, conv_id)
+    await db.add_message(user_id, "assistant", reply, conv_id)
+    if conv_id:
+        await db.touch_conversation(conv_id, title=text[:40])
     feedback_id = await db.add_feedback(user_id, text, reply)
     await _send_long(message, reply, reply_markup=feedback_kb(feedback_id))
     await _after_success(bot, message, user, "chat", charge, config, db, runtime)
@@ -1267,6 +1276,21 @@ async def menu_callback(
                 f"• {html.escape(row['title'])} — <code>/{row['kind']}</code>" for row in items
             )
         await _edit_screen(query, "📦 <b>مشاريعي</b>\n\n" + body, ui.howto_kb())
+    elif section == "modes":
+        current = await _mode(db, user_id)
+        info = prompts.mode_info(current)
+        await _edit_screen(
+            query, ui.modes_text(current, info["label"], info["hint"]), ui.modes_kb(prompts.MODES, current)
+        )
+    elif section == "chats":
+        active = await _active_conv(db, user_id)
+        rows = await db.list_conversations(user_id, 8)
+        await _edit_screen(query, ui.chats_text(rows, active), ui.chats_kb(rows, active))
+    elif section == "library":
+        await _edit_screen(query, ui.library_text(prompts.PROMPT_LIBRARY), ui.library_kb(prompts.PROMPT_LIBRARY))
+    elif section == "reminders":
+        rows = await db.user_reminders(user_id, 10)
+        await _edit_screen(query, ui.reminders_text(rows), ui.reminders_kb(rows))
     elif section == "clear":
         removed = await db.clear_history(user_id)
         await _edit_screen(
@@ -1299,6 +1323,241 @@ async def pick_provider(query, config: Config, db: Database, ai: AIPool) -> None
 
 
 # ────────────────────────── أوامر غير معروفة (لازم يبقى آخر حاجة) ──────────────────────────
+
+# ══════════════════════ الأوضاع والمحادثات والمكتبة والتذكيرات ══════════════════════
+
+async def _active_conv(db: Database, user_id: int) -> int:
+    raw = await db.get_pref(user_id, "conv")
+    try:
+        return int(raw) if raw else 0
+    except ValueError:
+        return 0
+
+
+async def _mode(db: Database, user_id: int) -> str:
+    return await db.get_pref(user_id, "mode") or prompts.DEFAULT_MODE
+
+
+@router.message(Command("mode"))
+async def cmd_mode(message: Message, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer("ابعت /start الأول.")
+        return
+    current = await _mode(db, message.from_user.id)
+    info = prompts.mode_info(current)
+    await message.answer(
+        ui.modes_text(current, info["label"], info["hint"]),
+        reply_markup=ui.modes_kb(prompts.MODES, current),
+    )
+
+
+@router.callback_query(F.data.startswith("mode:"))
+async def mode_callback(query, db: Database) -> None:
+    key = (query.data or "").split(":", 1)[1]
+    if key not in prompts.MODES:
+        await query.answer("الوضع ده مش موجود.")
+        return
+    await db.set_pref(query.from_user.id, "mode", key)
+    info = prompts.mode_info(key)
+    await query.answer(f"تم — الوضع بقى: {info['label']}")
+    await _edit_screen(
+        query, ui.modes_text(key, info["label"], info["hint"]), ui.modes_kb(prompts.MODES, key)
+    )
+
+
+@router.message(Command("new"))
+async def cmd_new(message: Message, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer("ابعت /start الأول.")
+        return
+    rows = await db.list_conversations(message.from_user.id, 1)
+    title = f"محادثة {len(rows) + 1}"
+    conv = await db.new_conversation(message.from_user.id, title)
+    await db.set_pref(message.from_user.id, "conv", str(conv["id"]))
+    await message.answer(
+        f"🗂️ <b>محادثة جديدة</b>\\n{html.escape(title)} — ذاكرتها لوحدها، "
+        "ومش هتختلط بالمحادثات القديمة.\\nابعت أول رسالة وابدأ.",
+        reply_markup=ui.chats_kb(await db.list_conversations(message.from_user.id, 8), conv["id"]),
+    )
+
+
+@router.message(Command("chats"))
+async def cmd_chats(message: Message, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer("ابعت /start الأول.")
+        return
+    active = await _active_conv(db, message.from_user.id)
+    rows = await db.list_conversations(message.from_user.id, 8)
+    await message.answer(ui.chats_text(rows, active), reply_markup=ui.chats_kb(rows, active))
+
+
+@router.callback_query(F.data.startswith("chat:"))
+async def chat_callback(query, db: Database) -> None:
+    payload = (query.data or "").split(":", 1)[1]
+    user_id = query.from_user.id
+    if payload == "new":
+        rows = await db.list_conversations(user_id, 1)
+        conv = await db.new_conversation(user_id, f"محادثة {len(rows) + 1}")
+        await db.set_pref(user_id, "conv", str(conv["id"]))
+        await query.answer("محادثة جديدة ✅")
+    else:
+        try:
+            conv_id = int(payload)
+        except ValueError:
+            await query.answer("محادثة غير معروفة.")
+            return
+        if await db.get_conversation(user_id, conv_id) is None:
+            await query.answer("المحادثة دي مش موجودة.")
+            return
+        await db.set_pref(user_id, "conv", str(conv_id))
+        await query.answer("تمام، كملنا في المحادثة دي ✅")
+    active = await _active_conv(db, user_id)
+    rows = await db.list_conversations(user_id, 8)
+    await _edit_screen(query, ui.chats_text(rows, active), ui.chats_kb(rows, active))
+
+
+@router.message(Command("prompts"))
+async def cmd_prompts(message: Message, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer("ابعت /start الأول.")
+        return
+    await message.answer(
+        ui.library_text(prompts.PROMPT_LIBRARY), reply_markup=ui.library_kb(prompts.PROMPT_LIBRARY)
+    )
+
+
+@router.callback_query(F.data.startswith("lib:"))
+async def lib_callback(query, db: Database) -> None:
+    key = (query.data or "").split(":", 1)[1]
+    item = prompts.library_item(key)
+    if item is None:
+        await query.answer("البرومبت ده مش موجود.")
+        return
+    await db.set_pref(query.from_user.id, "pending_prompt", item["prompt"])
+    await query.answer("ابعت التفاصيل في رسالة واحدة ✍️")
+    await _edit_screen(
+        query,
+        f"{item['emoji']} <b>{html.escape(item['title'])}</b>\\n\\n"
+        "ابعت النص/الموضوع في رسالة واحدة وأنا هجهّز الطلب كامل بالبرومبت ده.",
+        ui.library_kb(prompts.PROMPT_LIBRARY),
+    )
+
+
+DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "د": 86400}
+
+
+def _parse_duration(token: str) -> int | None:
+    token = token.strip().lower()
+    if not token:
+        return None
+    unit = token[-1]
+    if unit in DURATION_UNITS:
+        number = token[:-1]
+        if number.isdigit():
+            return int(number) * DURATION_UNITS[unit]
+        return None
+    if token.isdigit():
+        return int(token) * 60
+    return None
+
+
+@router.message(Command("remind"))
+async def cmd_remind(message: Message, command: CommandObject, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer("ابعت /start الأول.")
+        return
+    args = (command.args or "").strip()
+    parts = args.split(maxsplit=1)
+    seconds = _parse_duration(parts[0]) if parts else None
+    if seconds is None or len(parts) < 2 or not parts[1].strip():
+        await message.answer(
+            "⏰ <b>تذكير</b>\\n"
+            "اكتب كده: <code>/remind 10m اتصور بالدوا</code>\\n"
+            "المدد: <code>30s</code> · <code>10m</code> · <code>2h</code> · <code>1d</code>"
+        )
+        return
+    if seconds > 30 * 86400:
+        await message.answer("أقصى مدة للتذكير 30 يوم.")
+        return
+    text = parts[1].strip()[:400]
+    due = datetime.now(timezone.utc) + timedelta(seconds=seconds)
+    await db.add_reminder(message.from_user.id, text, due.isoformat(timespec="seconds"))
+    await message.answer(
+        f"⏰ تمام، هفكّرك: <b>{html.escape(text)}</b>\\n"
+        f"الميعاد: <code>{due.strftime('%Y-%m-%d %H:%M')}</code> UTC"
+    )
+
+
+@router.message(Command("reminders"))
+async def cmd_reminders(message: Message, db: Database) -> None:
+    user = await db.get_user(message.from_user.id)
+    if user is None:
+        await message.answer("ابعت /start الأول.")
+        return
+    rows = await db.user_reminders(message.from_user.id, 10)
+    await message.answer(ui.reminders_text(rows), reply_markup=ui.reminders_kb(rows))
+
+
+@router.callback_query(F.data.startswith("rem:"))
+async def rem_callback(query, db: Database) -> None:
+    raw = (query.data or "").split(":", 1)[1]
+    try:
+        reminder_id = int(raw)
+    except ValueError:
+        await query.answer("تذكير غير معروف.")
+        return
+    ok = await db.delete_reminder(query.from_user.id, reminder_id)
+    await query.answer("اتشال ✅" if ok else "مش موجود.")
+    rows = await db.user_reminders(query.from_user.id, 10)
+    await _edit_screen(query, ui.reminders_text(rows), ui.reminders_kb(rows))
+
+
+@router.message(Command("image"))
+async def cmd_image(
+    message: Message,
+    command: CommandObject,
+    bot: Bot,
+    config: Config,
+    db: Database,
+    ai: AIPool,
+    limiter: RateLimiter,
+    runtime: dict,
+) -> None:
+    prompt_text = (command.args or "").strip()
+    if not prompt_text:
+        await message.answer(
+            "🖼️ <b>توليد صورة</b>\\nاكتب وصف الصورة بعد الأمر: <code>/image قطة بتشرب قهوة</code>"
+        )
+        return
+    user = await _guard_message(message, bot, config, db)
+    if user is None or not await _rate_ok(message, user, config, limiter):
+        return
+    charge = await _charge(message, user, "image", config, db, runtime)
+    if charge < 0:
+        return
+    from urllib.parse import quote
+
+    seed = secrets.randbelow(10**6)
+    url = (
+        "https://image.pollinations.ai/prompt/"
+        + quote(prompt_text[:600], safe="")
+        + f"?width=1024&height=1024&nologo=true&seed={seed}"
+    )
+    await _typing(message)
+    try:
+        await message.answer_photo(url, caption=f"🖼️ {html.escape(prompt_text[:200])}")
+    except Exception as exc:  # noqa: BLE001 - فشل المزوّد المجاني
+        await _refund(db, user["user_id"], charge)
+        logger.warning("توليد صورة فشل: %s", exc)
+        await message.answer("⚠️ تعذر توليد الصورة دلوقتي. جرّب وصف تاني بعد شوية.")
+        return
+    await _after_success(bot, message, user, "image", charge, config, db, runtime)
+
 
 @router.message(F.text.startswith("/"))
 async def cmd_unknown(message: Message, bot: Bot, config: Config, db: Database) -> None:

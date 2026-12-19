@@ -67,9 +67,84 @@
     }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
+
+  // ── انتقال ناعم بين الشاشات ──
+  function animatePanels() {
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      if (!panel.hidden && !panel.classList.contains("entering")) {
+        panel.classList.add("entering");
+        panel.addEventListener("animationend", () => panel.classList.remove("entering"), {
+          once: true,
+        });
+      }
+    });
+  }
+
+  // ── موجة عند الضغط ──
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      const btn = event.target.closest(".btn-primary, .send-btn");
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      btn.style.setProperty("--rx", ((event.clientX - rect.left) / rect.width) * 100 + "%");
+      btn.style.setProperty("--ry", ((event.clientY - rect.top) / rect.height) * 100 + "%");
+      btn.classList.add("ripple");
+      setTimeout(() => btn.classList.remove("ripple"), 480);
+    },
+    { passive: true }
+  );
+
+  // ── زر تيليجرام الرئيسي: يظهر «إرسال» لما يكون فيه نص ──
+  function wireMainButton() {
+    const mb = tg && tg.MainButton;
+    const input = document.getElementById("ask-input");
+    if (!mb || !input || typeof mb.onClick !== "function") return;
+    const sync = () => {
+      const has = (input.value || "").trim().length > 0;
+      try {
+        if (has) {
+          mb.setParams({
+            text: "إرسال",
+            has_shine_effect: true,
+            color: "#7c5cff",
+            text_color: "#ffffff",
+          });
+          mb.show();
+        } else {
+          mb.hide();
+        }
+      } catch (_) {}
+    };
+    input.addEventListener("input", sync);
+    mb.onClick(() => {
+      const btn = document.getElementById("ask-send");
+      if (btn) btn.click();
+      sync();
+    });
+    sync();
+  }
+
+  function start() {
     boot();
+    animatePanels();
+    wireMainButton();
+    document.querySelectorAll(".tab").forEach((tab) =>
+      tab.addEventListener("click", () => setTimeout(animatePanels, 10))
+    );
+    const panels = document.getElementById("app");
+    if (panels && typeof MutationObserver === "function") {
+      new MutationObserver(() => animatePanels()).observe(panels, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["hidden", "class"],
+      });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
   }
 })();

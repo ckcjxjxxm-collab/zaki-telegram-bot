@@ -63,11 +63,84 @@ VISION_PROMPT = (
 )
 
 
-def build_chat_system(facts: list[str]) -> str:
-    if not facts:
-        return SYSTEM_BASE
-    lines = "\n".join(f"- {fact}" for fact in facts)
-    return SYSTEM_BASE + "\nحاجات المستخدم طلبك تفتكرها:\n" + lines
+# أوضاع/شخصيات البوت — كل وضع بيغيّر أسلوب الرد فعليًا
+MODES: dict[str, dict[str, str]] = {
+    "general": {"label": "عام", "emoji": "🌐",
+                "hint": "مساعد متوازن: شرح واضح وإجابات مباشرة.", "prompt": ""},
+    "coder": {"label": "مبرمج", "emoji": "\U0001F468\u200d\U0001F4BB",
+              "hint": "كود كامل شغّال، مع سبب كل قرار تقني.",
+              "prompt": "الوضع الحالي: مبرمج. ردّك لازم يكون كود كامل جاهز للتشغيل مع شرح قصير للحل، "
+                        "واذكر أي خطوة تشغيل أو مكتبة محتاجة. لو فيه خطأ في كود المستخدم اشرحه وصلّحه."},
+    "teacher": {"label": "مدرّس", "emoji": "\U0001F393",
+                "hint": "شرح خطوة بخطوة بمثال، وبسّط أي مصطلح.",
+                "prompt": "الوضع الحالي: مدرّس. اشرح من الأساس خطوة بخطوة، بمثال عملي، وبسّط أي مصطلح "
+                          "تقني، وفي الآخر خلاصة في 3 نقاط."},
+    "translator": {"label": "مترجم", "emoji": "\U0001F30D",
+                   "hint": "ترجمة دقيقة عربي ↔ إنجليزي بنفس النبرة.",
+                   "prompt": "الوضع الحالي: مترجم. ترجم النص للغة الأخرى (عربي ↔ إنجليزي) بنفس المعنى "
+                             "والنبرة، وحافظ على التنسيق. لو المصطلح له أكثر من ترجمة اذكر الأنسب في سياقه."},
+    "writer": {"label": "كاتب", "emoji": "\u270D\ufe0f",
+               "hint": "نصوص عربية مصقولة جاهزة للنشر.",
+               "prompt": "الوضع الحالي: كاتب محتوى عربي. اكتب نص مصقول جاهز للنشر، بجُمل قصيرة، "
+                         "بدون حشو أو مبالغة، وبلهجة مناسبة للجمهور المذكور."},
+    "brief": {"label": "مختصر", "emoji": "\u26A1",
+              "hint": "أقصر إجابة مفيدة، نقاط فقط.",
+              "prompt": "الوضع الحالي: مختصر. جاوب في أقصى 5 نقاط قصيرة، بدون مقدمات ولا تكرار للسؤال. "
+                        "لو التفاصيل مهمة، اكتب سطر واحد يقول إنه يقدر يوسّع."},
+}
+
+DEFAULT_MODE = "general"
+
+
+def mode_info(mode: str) -> dict[str, str]:
+    return MODES.get(mode, MODES[DEFAULT_MODE])
+
+
+def build_chat_system(facts: list[str], mode: str = DEFAULT_MODE) -> str:
+    parts = [SYSTEM_BASE]
+    extra = mode_info(mode).get("prompt", "")
+    if extra:
+        parts.append(extra)
+    if facts:
+        lines = "\n".join(f"- {fact}" for fact in facts)
+        parts.append("حاجات المستخدم طلبك تفتكرها:\n" + lines)
+    return "\n\n".join(parts)
+
+
+# مكتبة برومبتات جاهزة — بتتحوّل لطلب كامل لما المستخدم يختارها
+PROMPT_LIBRARY: list[dict[str, str]] = [
+    {"key": "summarize", "emoji": "\U0001F4DD", "title": "لخّص نص",
+     "prompt": "لخّص النص ده في 5 نقاط، واذكر أهم استنتاج في سطر واحد:\n\n"},
+    {"key": "email", "emoji": "\u2709\ufe0f", "title": "اكتب إيميل",
+     "prompt": "اكتب إيميل مهني قصير وواضح عن الموضوع ده، بنبرة مؤدبة ومباشرة:\n\n"},
+    {"key": "code_review", "emoji": "\U0001F41E", "title": "راجع كود",
+     "prompt": "راجع الكود ده: اذكر الأخطاء والمخاطر واقترح نسخة مصلّحة كاملة:\n\n"},
+    {"key": "explain", "emoji": "\U0001F9E0", "title": "اشرح ببساطة",
+     "prompt": "اشرح الموضوع ده لشخص مبتدئ تمامًا، بمثال من الحياة اليومية:\n\n"},
+    {"key": "plan", "emoji": "\U0001F5FA\ufe0f", "title": "خطة عمل",
+     "prompt": "اعمل خطة عمل عملية مقسّمة على أيام/أسابيع للهدف ده، مع أول خطوة أعملها النهارده:\n\n"},
+    {"key": "translate_ar", "emoji": "\U0001F1EA\U0001F1EC", "title": "ترجم للعربي",
+     "prompt": "ترجم النص ده لعربي مصري طبيعي، وحافظ على المعنى:\n\n"},
+    {"key": "translate_en", "emoji": "\U0001F1EC\U0001F1E7", "title": "Translate to English",
+     "prompt": "Translate this to natural English, keeping the meaning and tone:\n\n"},
+    {"key": "cv", "emoji": "\U0001F4C4", "title": "حسّن السيرة",
+     "prompt": "حسّن السيرة الذاتية دي: خلّي النقاط قابلة للقياس، واشيل الحشو:\n\n"},
+    {"key": "social", "emoji": "\U0001F4E3", "title": "بوست سوشيال",
+     "prompt": "اكتب بوست قصير جذاب للموضوع ده، بأول سطر يوقّف السكرول:\n\n"},
+    {"key": "debug", "emoji": "\U0001F527", "title": "صلّح رسالة خطأ",
+     "prompt": "ده الخطأ اللي ظهرلي، اشرح سببه والصلح خطوة بخطوة:\n\n"},
+    {"key": "ideas", "emoji": "\U0001F4A1", "title": "أفكار",
+     "prompt": "اعطني 10 أفكار مبتكرة عن الموضوع ده، مرتبة من الأسهل تنفيذًا:\n\n"},
+    {"key": "compare", "emoji": "\u2696\ufe0f", "title": "قارن بين حاجتين",
+     "prompt": "قارن بين الحاجتين دول في جدول: المميزات، العيوب، والأنسب لإيه:\n\n"},
+]
+
+
+def library_item(key: str) -> dict[str, str] | None:
+    for item in PROMPT_LIBRARY:
+        if item["key"] == key:
+            return item
+    return None
 
 
 def miniapp_messages(description: str) -> list[dict]:
