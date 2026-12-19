@@ -1,12 +1,29 @@
-"""تخزين المستخدمين والنقاط والدعوات والمحادثات والذاكرة والتقييمات والمشاريع في SQLite."""
+"""تخزين المستخدمين والنقاط والدعوات والمحادثات والذاكرة والتقييمات والمشاريع.
+
+باكندين:
+  * **Turso / libSQL** لما `DB_URL` يكون متظبط في البيئة (بيانات بتفضل بعد النشر).
+  * **SQLite محلي** (aiosqlite) لما `DB_URL` فاضي — للاختبارات والتشغيل المحلي.
+
+نفس الـ API العام في الحالتين؛ الفرق بس في طبقة الاتصال تحت.
+"""
 
 from __future__ import annotations
 
+import asyncio
+import inspect
+import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 import aiosqlite
+
+try:  # اختياري: مش محتاجينه لو شغالين SQLite محلي
+    import libsql_client
+except Exception:  # noqa: BLE001 - المكتبة اختيارية
+    libsql_client = None  # type: ignore[assignment]
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -105,24 +122,194 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _split_statements(script: str) -> list[str]:
+    """يقسّم سكريبت SQL لتصريحات منفصلة (مفيش فاصلة منقوطة جوه نصوص عندنا)."""
+    statements: list[str] = []
+    for chunk in script.split(";"):
+        lines = [line for line in chunk.splitlines() if not line.strip().startswith("--")]
+        statement = "\n".join(lines).strip()
+        if statement:
+            statements.append(statement)
+    return statements
+
+
+def _host(url: str) -> str:
+    """اسم الهوست بس، من غير أي توكن (للسجلات والأخطاء)."""
+    host = re.sub(r"^[a-z]+://", "", url or "").split("/")[0]
+    return host or "?"
+
+
+class Row(dict):
+    """صف بيتقرأ بالمفتاح أو بالترتيب زي aiosqlite.Row."""
+
+    def __getitem__(self, key):  # type: ignore[override]
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class _Cursor:
+    """شكل مبسّط من cursor: fetchone / fetchall / rowcount / lastrowid."""
+
+    def __init__(
+        self, rows: list[Row], rowcount: int = 0, lastrowid: int | None = None
+    ) -> None:
+        self._rows = rows
+        self._index = 0
+        self.rowcount = rowcount
+        self.lastrowid = int(lastrowid) if lastrowid is not None else 0
+
+    async def fetchone(self) -> Row | None:
+        if self._index >= len(self._rows):
+            return None
+        row = self._rows[self._index]
+        self._index += 1
+        return row
+
+    async def fetchall(self) -> list[Row]:
+        rows = self._rows[self._index :]
+        self._index = len(self._rows)
+        return rows
+
+
+class LibsqlConnection:
+    """غلاف حوالين libsql-client بنفس شكل اتصال aiosqlite اللي الكود بيستخدمه.
+
+    libsql-client مش عنده commit (كل تصريح بيتنفذ لوحده) ولا executescript،
+    فبنوفّرهم هنا: commit بتبقى no-op، وexecutescript بيقسّم ويبعت batch واحد.
+    """
+
+    backend = "libsql"
+
+    def __init__(self, client) -> None:
+        self._client = client
+
+    async def execute(self, sql: str, params: tuple = ()) -> _Cursor:
+        args = list(params) if params else None
+        result = await self._client.execute(sql, args)
+        rows = [Row(zip(result.columns, values)) for values in result.rows]
+        return _Cursor(
+            rows,
+            rowcount=int(result.rows_affected or 0),
+            lastrowid=result.last_insert_rowid,
+        )
+
+    async def executescript(self, script: str) -> None:
+        statements = _split_statements(script)
+        if not statements:
+            return
+        try:
+            await self._client.batch(statements)
+        except Exception:  # noqa: BLE001 - batch ممكن يكون مش مدعوم؛ ننفّذ واحد واحد
+            for statement in statements:
+                await self._client.execute(statement)
+
+    async def commit(self) -> None:
+        """مش محتاجة: كل تصريح بيتعمل commit لوحده في libSQL."""
+        return None
+
+    async def close(self) -> None:
+        await self._client.close()
+
+
 class Database:
-    def __init__(self, path: Path) -> None:
+    backend = "sqlite"
+    last_error = ""
+
+    def __init__(self, path: Path, url: str = "", auth_token: str = "") -> None:
         self.path = path
-        self._conn: aiosqlite.Connection | None = None
+        self.url = (url or "").strip()
+        self.auth_token = (auth_token or "").strip()
+        self.last_error = ""
+        self._conn: aiosqlite.Connection | LibsqlConnection | None = None
 
     @property
-    def conn(self) -> aiosqlite.Connection:
+    def conn(self) -> aiosqlite.Connection | LibsqlConnection:
         if self._conn is None:
             raise RuntimeError("قاعدة البيانات مش متصلة، نادِ connect() الأول")
         return self._conn
 
     async def connect(self) -> None:
+        """بيوصل Turso لو DB_URL موجود، وإلا SQLite محلي.
+
+        لو Turso فشل لأي سبب، البوت ميقفش: بنرجع لـ SQLite محلي وبنكتب الخطأ
+        في اللوج، و/healthz بيوضّح الباكند الشغال.
+        """
+        if self.url:
+            last_error: Exception | None = None
+            for attempt in range(1, 4):
+                try:
+                    self._conn = await self._connect_libsql()
+                    self.backend = "libsql"
+                    self.last_error = ""
+                    break
+                except Exception as exc:  # noqa: BLE001 - مانكسرش البوت
+                    last_error = exc
+                    self._conn = None
+                    logger.warning(
+                        "محاولة %s/3 للاتصال بـ Turso (%s) فشلت: %s",
+                        attempt,
+                        _host(self.url),
+                        exc,
+                    )
+                    if attempt < 3:
+                        await asyncio.sleep(1.5 * attempt)
+            if self._conn is None:
+                self.backend = "sqlite"
+                self.last_error = f"{type(last_error).__name__}: {last_error}"
+                logger.error(
+                    "الاتصال بـ Turso فشل بعد 3 محاولات (%s): %s — رجوع لـ SQLite محلي",
+                    _host(self.url),
+                    last_error,
+                )
+
+        if self._conn is None:
+            await self._connect_sqlite()
+            self.backend = "sqlite"
+
+        try:
+            await self.conn.executescript(SCHEMA)
+            await self._migrate()
+            await self.conn.commit()
+        except Exception:
+            if self.backend == "libsql":
+                logger.exception("تهيئة جداول Turso فشلت — رجوع لـ SQLite محلي")
+                try:
+                    await self.conn.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._conn = None
+                await self._connect_sqlite()
+                self.backend = "sqlite"
+                await self.conn.executescript(SCHEMA)
+                await self._migrate()
+                await self.conn.commit()
+            else:
+                raise
+        logger.info("قاعدة البيانات جاهزة (backend=%s)", self.backend)
+
+    async def _connect_sqlite(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = await aiosqlite.connect(self.path)
         self._conn.row_factory = aiosqlite.Row
-        await self._conn.executescript(SCHEMA)
-        await self._migrate()
-        await self._conn.commit()
+
+    async def _connect_libsql(self) -> LibsqlConnection:
+        if libsql_client is None:
+            raise RuntimeError("libsql-client مش متثبت — ضيفه في requirements.txt")
+        url = self.url
+        if url.startswith("libsql://"):
+            # libsql-client بيستخدم Hrana over HTTP على https، مش WebSocket.
+            url = "https://" + url[len("libsql://") :]
+        client = libsql_client.create_client(url, auth_token=self.auth_token or None)
+        if inspect.isawaitable(client):  # إصدارات أحدث بترجّع awaitable
+            client = await client
+        connection = LibsqlConnection(client)
+        try:
+            await connection.execute("SELECT 1 AS ok")
+        except Exception:
+            await connection.close()
+            raise
+        return connection
 
     async def _migrate(self) -> None:
         """ترقيات خفيفة للقواعد القديمة (بدون فقدان بيانات)."""

@@ -69,6 +69,8 @@ class Config:
     required_channel_url: str
     max_file_mb: int
     keepalive_minutes: int
+    db_url: str = ""
+    db_auth_token: str = ""
 
     @property
     def webhook_url(self) -> str:
@@ -141,4 +143,6 @@ def load_config() -> Config:
         required_channel_url=os.getenv("REQUIRED_CHANNEL_URL", "").strip(),
         max_file_mb=max(1, _int_env("MAX_FILE_MB", 15)),
         keepalive_minutes=max(0, _int_env("KEEPALIVE_MINUTES", 0)),
+        db_url=os.getenv("DB_URL", "").strip(),
+        db_auth_token=os.getenv("DB_AUTH_TOKEN", "").strip(),
     )

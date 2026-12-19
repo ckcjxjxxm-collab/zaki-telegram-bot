@@ -241,7 +241,10 @@ async def main() -> None:
             ok(me["invite_link"] == "https://t.me/zaki_test_bot?start=ref_42", "لينك الدعوة")
             ok(me["share_url"].startswith("https://t.me/share/url?url="), "لينك المشاركة")
             ok(me["referral_credits"] == 20 and me["welcome_credits"] == 10, "قيم الترحيب والدعوة")
-            ok(me["costs"] == {"chat": 1, "vision": 2, "file": 2, "app": 4, "bot": 4}, "التكاليف")
+            ok(
+                me["costs"] == {"chat": 1, "vision": 2, "file": 2, "app": 4, "bot": 4, "image": 2},
+                "التكاليف",
+            )
             ok(me["action_names"]["app"].startswith("📱"), "أسماء العمليات")
             ok(me["channel"]["required"] and me["channel"]["ok"], "القناة مطلوبة والمستخدم مشترك")
             ok(me["is_admin"] is False and me["bot_username"] == "zaki_test_bot", "بيانات إضافية")

@@ -186,6 +186,7 @@ async def _healthz(request: web.Request) -> web.Response:
                 "last_at": runtime.get("last_update_at", ""),
                 "last_reply_ok": runtime.get("last_reply_ok", None),
             },
+            "db": getattr(db, "backend", "sqlite"),
             "users": users_count,
             "messages": messages,
         }

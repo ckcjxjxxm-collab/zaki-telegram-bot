@@ -46,7 +46,7 @@ def build_pool(config: Config) -> AIPool:
 
 
 def build_runtime(config: Config, pool: AIPool) -> tuple[Bot, Dispatcher, Database]:
-    db = Database(config.db_path)
+    db = Database(config.db_path, config.db_url, config.db_auth_token)
     limiter = RateLimiter(config.rate_per_min, config.rate_per_day)
     runtime: dict = {"bot_username": config.bot_username}
 

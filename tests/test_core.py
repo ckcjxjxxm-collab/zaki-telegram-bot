@@ -99,7 +99,11 @@ def test_quota() -> None:
     costs = quota.Costs(chat=1, vision=2, file=2, app=4, bot=4)
     ok(quota.cost_for(costs, "chat") == 1, "تكلفة المحادثة")
     ok(quota.cost_for(costs, "app") == 4, "تكلفة الميني أب")
-    ok(quota.costs_dict(costs) == {"chat": 1, "vision": 2, "file": 2, "app": 4, "bot": 4}, "قاموس التكاليف")
+    ok(
+        quota.costs_dict(costs)
+        == {"chat": 1, "vision": 2, "file": 2, "app": 4, "bot": 4, "image": 2},
+        "قاموس التكاليف",
+    )
     try:
         quota.cost_for(costs, "unknown")
         raise AssertionError("المفروض يرفع ValueError")
