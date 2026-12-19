@@ -1383,8 +1383,8 @@ async def cmd_new(message: Message, db: Database) -> None:
     conv = await db.new_conversation(message.from_user.id, title)
     await db.set_pref(message.from_user.id, "conv", str(conv["id"]))
     await message.answer(
-        f"🗂️ <b>محادثة جديدة</b>\\n{html.escape(title)} — ذاكرتها لوحدها، "
-        "ومش هتختلط بالمحادثات القديمة.\\nابعت أول رسالة وابدأ.",
+        f"🗂️ <b>محادثة جديدة</b>\n{html.escape(title)} — ذاكرتها لوحدها، "
+        "ومش هتختلط بالمحادثات القديمة.\nابعت أول رسالة وابدأ.",
         reply_markup=ui.chats_kb(await db.list_conversations(message.from_user.id, 8), conv["id"]),
     )
 
@@ -1447,7 +1447,7 @@ async def lib_callback(query, db: Database) -> None:
     await query.answer("ابعت التفاصيل في رسالة واحدة ✍️")
     await _edit_screen(
         query,
-        f"{item['emoji']} <b>{html.escape(item['title'])}</b>\\n\\n"
+        f"{item['emoji']} <b>{html.escape(item['title'])}</b>\n\n"
         "ابعت النص/الموضوع في رسالة واحدة وأنا هجهّز الطلب كامل بالبرومبت ده.",
         ui.library_kb(prompts.PROMPT_LIBRARY),
     )
@@ -1482,8 +1482,8 @@ async def cmd_remind(message: Message, command: CommandObject, db: Database) -> 
     seconds = _parse_duration(parts[0]) if parts else None
     if seconds is None or len(parts) < 2 or not parts[1].strip():
         await message.answer(
-            "⏰ <b>تذكير</b>\\n"
-            "اكتب كده: <code>/remind 10m اتصور بالدوا</code>\\n"
+            "⏰ <b>تذكير</b>\n"
+            "اكتب كده: <code>/remind 10m اتصور بالدوا</code>\n"
             "المدد: <code>30s</code> · <code>10m</code> · <code>2h</code> · <code>1d</code>"
         )
         return
@@ -1494,7 +1494,7 @@ async def cmd_remind(message: Message, command: CommandObject, db: Database) -> 
     due = datetime.now(timezone.utc) + timedelta(seconds=seconds)
     await db.add_reminder(message.from_user.id, text, due.isoformat(timespec="seconds"))
     await message.answer(
-        f"⏰ تمام، هفكّرك: <b>{html.escape(text)}</b>\\n"
+        f"⏰ تمام، هفكّرك: <b>{html.escape(text)}</b>\n"
         f"الميعاد: <code>{due.strftime('%Y-%m-%d %H:%M')}</code> UTC"
     )
 
@@ -1537,7 +1537,7 @@ async def cmd_image(
     prompt_text = (command.args or "").strip()
     if not prompt_text:
         await message.answer(
-            "🖼️ <b>توليد صورة</b>\\nاكتب وصف الصورة بعد الأمر: <code>/image قطة بتشرب قهوة</code>"
+            "🖼️ <b>توليد صورة</b>\nاكتب وصف الصورة بعد الأمر: <code>/image قطة بتشرب قهوة</code>"
         )
         return
     user = await _guard_message(message, bot, config, db)
@@ -1566,17 +1566,8 @@ async def cmd_image(
 
 
 # ────────────────────────── اللغة ──────────────────────────
-
-def _lang_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="🇪🇬 العربية", callback_data="lang:ar"),
-                InlineKeyboardButton(text="🇬🇧 English", callback_data="lang:en"),
-            ]
-        ]
-    )
-
+# البوت عربي بالكامل. الإنجليزي متاح في التطبيق المصغّر ولوحة التحكم بس،
+# فالأمر ده بيرد برسالة واضحة بدل ما يفتح تبديل لغة مش موجود.
 
 @router.message(Command("lang"))
 async def cmd_lang(message: Message, db: Database) -> None:
@@ -1584,29 +1575,12 @@ async def cmd_lang(message: Message, db: Database) -> None:
     if user is None:
         await message.answer(i18n.t("ابعت /start الأول."))
         return
-    if not i18n.CATALOG:  # لسه بنترجم نصوص البوت — منعرضش تبديل نصفي
-        await message.answer(i18n.t("الترجمة لسه مش جاهزة. البوت بيتكلم عربي دلوقتي."))
-        return
-    current = await i18n.lang_for(db, message.from_user.id)
-    await message.answer(
-        i18n.tf("اللغة الحالية: {lang}\nاختار لغة البوت:", lang="العربية" if current == "ar" else "English"),
-        reply_markup=_lang_kb(),
-    )
+    await message.answer(i18n.t("الإنجليزي في البوت لسه مش متاح. البوت بيتكلم عربي."))
 
 
 @router.callback_query(F.data.startswith("lang:"))
 async def on_lang_choice(query: CallbackQuery, db: Database) -> None:
-    value = (query.data or "").split(":", 1)[-1]
-    await i18n.set_user_lang(db, query.from_user.id, value)
-    i18n.set_lang(value)
-    await query.answer(i18n.t("تم تغيير اللغة ✅"))
-    text = i18n.t("اختار اللغة:") + "\n" + i18n.t("اللغة الحالية: {lang}").replace(
-        "{lang}", "العربية" if value == "ar" else "English"
-    )
-    try:
-        await query.message.edit_text(text, reply_markup=_lang_kb())
-    except Exception:  # noqa: BLE001 - لو الرسالة قديمة
-        pass
+    await query.answer(i18n.t("الإنجليزي في البوت لسه مش متاح. البوت بيتكلم عربي."))
 
 
 @router.message(F.text.startswith("/"))

@@ -24,6 +24,12 @@ python3 -m tests.test_core
 echo "→ اختبار تكامل السيرفر والـ API (aiohttp + SQLite)"
 python3 -m tests.test_web
 
+echo "→ اختبار سلوك الجروبات (منشن/ردود)"
+python3 -m tests.test_groups
+
+echo "→ اختبار تغطية الترجمة (تطبيق + لوحة)"
+python3 -m tests.test_i18n
+
 echo "→ اختبار التشغيل الكامل بالويبهوك (محتاج aiogram 3)"
 if python3 -c "import aiogram, sys; sys.exit(0 if aiogram.__version__.startswith('3.') else 1)" >/dev/null 2>&1; then
   python3 -m tests.smoke_test

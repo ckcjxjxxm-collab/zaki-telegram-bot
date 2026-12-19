@@ -77,6 +77,7 @@ sent_messages: list[dict] = []
 sent_documents: list[dict] = []
 callback_answers: list[dict] = []
 api_calls: list[str] = []
+every_text: list[str] = []  # كل نص طلع للمستخدم، لفحص الجودة في الآخر
 
 
 class FakePool:
@@ -181,6 +182,7 @@ async def fake_call(self, method, request_timeout=None):
         return True
     if name == "SendMessage":
         markup = getattr(method, "reply_markup", None)
+        every_text.append(method.text or "")
         sent_messages.append(
             {
                 "chat_id": int(method.chat_id),
@@ -358,6 +360,98 @@ async def main() -> None:
             invite_text = "\n".join(m["text"] or "" for m in sent_messages)
             check("ref_42" in invite_text, "/invite فيه لينك الدعوة")
             check("smoke_test_bot" in invite_text, "اسم البوت جاي من getMe")
+
+            # ── الأوامر الصغيرة: help / id / menu / mode / new / chats / prompts / remind / reminders / mini / lang ──
+            print("▶ /help و /id و /menu")
+            sent_messages.clear()
+            await send_text(session, "/help")
+            check(any("/credits" in (m["text"] or "") for m in sent_messages), "/help بيرجع دليل الأوامر")
+            check(any(m["markup"] is not None for m in sent_messages), "/help فيه أزرار")
+            sent_messages.clear()
+            await send_text(session, "/id")
+            check(
+                any("رقمك" in (m["text"] or "") and "42" in (m["text"] or "") for m in sent_messages),
+                "/id بيرجع رقم المستخدم",
+            )
+            sent_messages.clear()
+            await send_text(session, "/menu")
+            check(
+                any(m["markup"] is not None and (m["text"] or "").strip() for m in sent_messages),
+                "/menu بيرجع شاشة القائمة",
+            )
+
+            print("▶ /mode و /new و /chats")
+            sent_messages.clear()
+            await send_text(session, "/mode")
+            mode_msg = [m for m in sent_messages if m["markup"] is not None]
+            check(bool(mode_msg), "/mode بيرجع شاشة الأوضاع")
+            mode_buttons = [
+                b.callback_data for row in mode_msg[0]["markup"].inline_keyboard for b in row
+            ]
+            check(
+                sum(cb.startswith("mode:") for cb in mode_buttons) >= 3
+                and all(cb.startswith(("mode:", "menu:")) for cb in mode_buttons),
+                "كل الأوضاع معروضة كأزرار",
+            )
+            sent_messages.clear()
+            await send_text(session, "/new")
+            new_text = "\n".join(m["text"] or "" for m in sent_messages)
+            check("محادثة جديدة" in new_text, "/new بيعمل محادثة جديدة")
+            check("\\n" not in new_text, "/new مفيهوش \\n مكتوب بالغلط")
+            sent_messages.clear()
+            await send_text(session, "/chats")
+            chats_msg = [m for m in sent_messages if m["markup"] is not None]
+            check(bool(chats_msg) and "محادث" in (chats_msg[0]["text"] or ""), "/chats بيعرض المحادثات")
+
+            print("▶ /prompts و /mini و /lang")
+            sent_messages.clear()
+            await send_text(session, "/prompts")
+            lib_msg = [m for m in sent_messages if m["markup"] is not None]
+            check(bool(lib_msg), "/prompts بيرجع مكتبة البرومبتات")
+            lib_buttons = [
+                b.callback_data for row in lib_msg[0]["markup"].inline_keyboard for b in row
+            ]
+            check(
+                sum(cb.startswith("lib:") for cb in lib_buttons) >= 3
+                and all(cb.startswith(("lib:", "menu:")) for cb in lib_buttons),
+                "أزرار المكتبة كلها lib:",
+            )
+            sent_messages.clear()
+            await send_text(session, "/mini")
+            mini_text = "\n".join(m["text"] or "" for m in sent_messages)
+            check("مركز تحكم" in mini_text, "/mini بيعرض لينك التطبيق")
+            sent_messages.clear()
+            await send_text(session, "/lang")
+            check(
+                any("الإنجليزي في البوت لسه مش متاح" in (m["text"] or "") for m in sent_messages),
+                "/lang بيرد إن الإنجليزي مش متاح في البوت",
+            )
+
+            print("▶ /remind و /reminders")
+            sent_messages.clear()
+            await send_text(session, "/remind")
+            remind_help = "\n".join(m["text"] or "" for m in sent_messages)
+            check("/remind 10m" in remind_help, "/remind من غير وسائط بيعرض الصيغة")
+            check("\\n" not in remind_help, "رسالة /remind مفيهاش \\n مكتوب بالغلط")
+            sent_messages.clear()
+            await send_text(session, "/remind 10m جرّب التذكير")
+            remind_ok = "\n".join(m["text"] or "" for m in sent_messages)
+            check("هفكّرك" in remind_ok and "جرّب التذكير" in remind_ok, "/remind 10m سجّل التذكير")
+            check("\\n" not in remind_ok, "تأكيد /remind مفيهوش \\n مكتوب بالغلط")
+            sent_messages.clear()
+            await send_text(session, "/reminders")
+            reminders_text = "\n".join(m["text"] or "" for m in sent_messages)
+            check("جرّب التذكير" in reminders_text, "/reminders بيعرض التذكير المحفوظ")
+            reminder_rows = await db.user_reminders(42, 10)
+            check(len(reminder_rows) == 1, "التذكير متسجل في قاعدة البيانات")
+
+            print("▶ الأمر المجهول")
+            sent_messages.clear()
+            await send_text(session, "/حاجة_مش_موجودة")
+            check(
+                any("الأمر ده مش معروف" in (m["text"] or "") for m in sent_messages),
+                "الأمر المجهول بيرد برسالة مفهومة",
+            )
 
             # ── الذاكرة ──
             print("▶ الذاكرة (remember/facts/forget/clear)")
@@ -608,6 +702,14 @@ async def main() -> None:
                 check(resp.status in (401, 403), "ويبهوك بسر غلط بيترفض")
     finally:
         await runner.cleanup()
+
+    # ── فحص جودة كل النصوص اللي طلعت للمستخدم في الجولة ──
+    print("▶ فحص نصوص الرسائل")
+    check(bool(every_text), "في نصوص اتفحصت")
+    check(not [t for t in every_text if "\\n" in t], "مفيش رسالة فيها \\n مكتوب بالغلط")
+    check(not [t for t in every_text if "{" in t and "}" in t], "مفيش رسالة فيها متغيّر {…} ماتعوّضش")
+    check(not [t for t in every_text if "None" in t], "مفيش رسالة فيها None")
+    check(not [t for t in every_text if not t.strip()], "مفيش رسالة فاضية")
 
     print("\nكل اختبارات التشغيل الكامل نجحت ✅")
 
