@@ -357,9 +357,33 @@ async def api_me(request: web.Request) -> web.Response:
                 or accounts.channel_url(config.required_channel),
             },
             "bot_username": runtime.get("bot_username") or config.bot_username,
+            "mode": await db.get_pref(auth["id"], "mode") or prompts.DEFAULT_MODE,
+            "modes": [
+                {"key": key, "label": info["label"], "emoji": info["emoji"], "hint": info["hint"]}
+                for key, info in prompts.MODES.items()
+            ],
+            "prompts": prompts.PROMPT_LIBRARY,
         },
         dumps=_dumps,
     )
+
+
+async def api_mode(request: web.Request) -> web.Response:
+    """تغيير وضع الرد من التطبيق المصغّر."""
+    auth = _mini_user(request)
+    if auth is None:
+        return _json_error(401, "افتح التطبيق من جوه تيليجرام.")
+    db: Database = request.app["db"]
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return _json_error(400, "طلب غير صالح.")
+    mode = str((body or {}).get("mode", "")).strip()
+    if mode not in prompts.MODES:
+        return _json_error(400, "الوضع ده مش موجود.")
+    await db.set_pref(auth["id"], "mode", mode)
+    info = prompts.mode_info(mode)
+    return web.json_response({"mode": mode, "label": info["label"], "emoji": info["emoji"]})
 
 
 async def api_ask(request: web.Request) -> web.Response:
@@ -761,6 +785,7 @@ def setup_web_routes(
     # API التطبيق المصغّر (مصادقة Telegram WebApp initData)
     router.add_get("/api/me", api_me)
     router.add_post("/api/ask", api_ask)
+    router.add_post("/api/mode", api_mode)
     router.add_get("/api/me/projects", api_me_projects)
     router.add_get("/api/me/facts", api_me_facts_get)
     router.add_post("/api/me/facts", api_me_facts_add)

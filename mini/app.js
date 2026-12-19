@@ -341,6 +341,10 @@
 
   async function loadMe() {
     const me = await api("/api/me");
+    state.modes = me.modes || [];
+    buildModeMenu(state.modes);
+    renderMode(me.mode || "general", state.modes);
+    buildLibrary(me.prompts || []);
     state.me = me;
     renderMe(me);
     return me;
@@ -585,6 +589,80 @@
         sendAsk();
       }
     });
+
+    // ── الأوضاع (الشخصيات) ──
+    const modeBtn = $("mode-current");
+    const modeRow = $("mode-row");
+    let modeMenu = null;
+
+    function renderMode(mode, modes) {
+      const list = modes || state.modes || [];
+      const info = list.find((item) => item.key === mode);
+      if (modeBtn) {
+        modeBtn.dataset.mode = mode;
+        modeBtn.textContent = info ? info.emoji + " " + info.label : "🌐 عام";
+      }
+      if (modeMenu) {
+        modeMenu.querySelectorAll(".chip").forEach((chip) => {
+          chip.classList.toggle("active", chip.dataset.mode === mode);
+        });
+      }
+    }
+
+    function buildModeMenu(modes) {
+      if (!modeRow || modeMenu) return;
+      modeMenu = document.createElement("div");
+      modeMenu.className = "mode-menu";
+      modeMenu.hidden = true;
+      modes.forEach((item) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.dataset.mode = item.key;
+        chip.textContent = item.emoji + " " + item.label;
+        chip.title = item.hint || "";
+        chip.addEventListener("click", async () => {
+          try {
+            await api("/api/mode", { method: "POST", body: { mode: item.key } });
+            renderMode(item.key, modes);
+            toast("الوضع بقى: " + item.label);
+          } catch (err) {
+            toast((err && err.message) || "مش قادر أغيّر الوضع.", true);
+          }
+        });
+        modeMenu.appendChild(chip);
+      });
+      modeRow.appendChild(modeMenu);
+    }
+
+    if (modeBtn) {
+      modeBtn.addEventListener("click", () => {
+        if (!modeMenu) return;
+        modeMenu.hidden = !modeMenu.hidden;
+      });
+    }
+
+    // ── مكتبة البرومبتات ──
+    function buildLibrary(items) {
+      const wrap = $("library-chips");
+      if (!wrap || wrap.dataset.ready) return;
+      wrap.dataset.ready = "1";
+      items.forEach((item) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = item.emoji + " " + item.title;
+        chip.addEventListener("click", () => {
+          if (state.activeTab !== "home") switchTab("home");
+          const input = $("ask-input");
+          input.value = item.prompt;
+          input.focus();
+          input.scrollIntoView({ behavior: "smooth", block: "center" });
+          toast("كمّل التفاصيل بعد البرومبت ✍️");
+        });
+        wrap.appendChild(chip);
+      });
+    }
 
     // زر زوّد رصيدك
     $("hero-invite-btn").addEventListener("click", () => switchTab("invite"));

@@ -115,6 +115,10 @@
               <span class="pill">💬 محادثة فورية</span>
             </div>
             <p class="muted small">اكتب سؤالك والرد هيظهر هنا على طول جوه التطبيق.</p>
+            <div class="mode-row" id="mode-row">
+              <span class="mode-label">الوضع:</span>
+              <button id="mode-current" class="chip chip-mode" type="button" data-mode="general">🌐 عام</button>
+            </div>
             <div class="composer">
               <textarea id="ask-input" rows="2" maxlength="1500" placeholder="مثال: اشرح لي الفرق بين الذكاء الاصطناعي والتعلم الآلي ببساطة…"></textarea>
               <button id="ask-send" class="send-btn" type="button" aria-label="إرسال">
@@ -158,6 +162,15 @@
               <button class="chip" type="button" data-suggest="راجع الكود ده وصلح الأخطاء: ">🐞 راجع كود</button>
               <button class="chip" type="button" data-suggest="ترجم النص ده للإنجليزي: ">🌍 ترجمة</button>
             </div>
+          </div>
+
+          <div class="card library-card">
+            <div class="card-title-row">
+              <h3>مكتبة البرومبتات</h3>
+              <span class="pill">📚 12 برومبت</span>
+            </div>
+            <p class="muted small">اختار برومبت واكتب التفاصيل بعده — الطلب بيتكوّن كامل لوحده.</p>
+            <div class="chip-wrap" id="library-chips"></div>
           </div>
 
           <div class="card costs-card">
