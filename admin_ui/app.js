@@ -838,6 +838,11 @@
       if (state.providers && state.providers.length !== undefined) renderProviders();
       if (state.activeTab) loadTab(state.activeTab);
       if (window.ZI18N) window.ZI18N.apply(document.body);
+      const toastEl = document.getElementById("toast");
+      if (toastEl) {
+        toastEl.textContent = "";
+        toastEl.classList.add("hidden");
+      }
     } catch (err) {
       /* الترجمة مش بتكسر اللوحة */
     }
