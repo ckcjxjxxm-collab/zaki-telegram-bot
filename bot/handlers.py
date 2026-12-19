@@ -6,6 +6,7 @@ import html
 import io
 import json
 import logging
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -1633,6 +1634,36 @@ async def on_group_text(
     )
 
 
+# ────────────────────────── هوية البوت ──────────────────────────
+# الموديلات المجانية اللي شغالة تحت الكواليس أحيانًا بتقول اسمها الحقيقي (مثلًا
+# Flint) لما حد يسأل «مين انت؟». البوت اسمه ذكي، فبنرد على السؤال ده بنفسنا
+# من غير استدعاء AI — أسرع وأرخص وبيضمن إن الاسم صح.
+
+_IDENTITY_RE = re.compile(
+    r"^(?:انت|أنت|انتي|أنتي|هو انت)\s+مين|^مين\s+(?:انت|أنت|حضرتك)|"
+    r"^اسمك\s*(?:ايه|إيه|اي|إيه\؟)|^what(?:'s| is)? your name|^who are you",
+    re.IGNORECASE,
+)
+
+
+def _is_identity_question(text: str) -> bool:
+    value = (text or "").strip().replace("؟", "").replace("?", "")
+    if not value or len(value) > 40:
+        return False
+    value = re.sub(r"[إأآ]", "ا", value)
+    return bool(_IDENTITY_RE.match(value))
+
+
+async def _answer_identity(message: Message) -> None:
+    await message.answer(
+        "أنا <b>ذكي</b> 🤖 — مساعدك في تيليجرام.\n"
+        "بكتب وأفهم بالعربي المصري، بولّد صور، أقرا ملفات (PDF · ZIP · APK · كود)، "
+        "أبني تطبيقات صغيرة وبوتات، وأفكّرك بحاجات.\n"
+        "ابعت سؤالك على طول، أو <code>/help</code> تشوف كل الأوامر.",
+        reply_markup=ui.help_kb(),
+    )
+
+
 @router.message(F.text, F.chat.type == "private")
 async def on_text(
     message: Message,
@@ -1645,6 +1676,9 @@ async def on_text(
 ) -> None:
     user = await _guard_message(message, bot, config, db)
     if user is None or not await _rate_ok(message, user, config, limiter):
+        return
+    if _is_identity_question(message.text or ""):
+        await _answer_identity(message)
         return
     await _do_chat(
         message, (message.text or "")[:4000], bot=bot, config=config, db=db, ai=ai, user=user, runtime=runtime

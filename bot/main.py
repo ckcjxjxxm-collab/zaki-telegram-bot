@@ -104,6 +104,22 @@ def build_runtime(config: Config, pool: AIPool) -> tuple[Bot, Dispatcher, Databa
     return bot, dispatcher, db
 
 
+async def send_due_reminders(bot: Bot, db: Database) -> int:
+    """يبعت كل تذكير ميعاده جيه ويرجّع عدد اللي اتبعت (بيتنادى من حلقة التذكيرات)."""
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    sent = 0
+    for row in await db.due_reminders(now_iso):
+        try:
+            await bot.send_message(
+                row["user_id"], "⏰ <b>تذكير</b>\n" + html.escape(row["text"])
+            )
+        except Exception as exc:  # noqa: BLE001 - مستخدم حاجب البوت مثلًا
+            logger.warning("تذكير %s فشل: %s", row["id"], exc)
+        await db.mark_reminder_sent(row["id"])
+        sent += 1
+    return sent
+
+
 def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
     pool = pool or build_pool(config)
     bot, dispatcher, db = build_runtime(config, pool)
@@ -137,15 +153,7 @@ def create_app(config: Config, pool: AIPool | None = None) -> web.Application:
         while True:
             await asyncio.sleep(20)
             try:
-                now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                for row in await db.due_reminders(now_iso):
-                    try:
-                        await bot.send_message(
-                            row["user_id"], "⏰ <b>تذكير</b>\n" + html.escape(row["text"])
-                        )
-                    except Exception as exc:  # noqa: BLE001 - مستخدم حاجب البوت مثلًا
-                        logger.warning("تذكير %s فشل: %s", row["id"], exc)
-                    await db.mark_reminder_sent(row["id"])
+                await send_due_reminders(bot, db)
             except Exception as exc:  # noqa: BLE001 - الحلقة متقفش
                 logger.warning("حلقة التذكيرات: %s", exc)
 

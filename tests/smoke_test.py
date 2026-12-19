@@ -16,7 +16,7 @@ import os
 import sys
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,7 +66,7 @@ os.environ.update(
 from aiohttp import ClientSession, web  # noqa: E402
 
 from bot.config import load_config  # noqa: E402
-from bot.main import create_app  # noqa: E402
+from bot.main import create_app, send_due_reminders  # noqa: E402
 from tests.test_core import sign_init_data  # noqa: E402
 
 TINY_PNG = b"\x89PNG\r\n\x1a\nfake-png-bytes"
@@ -380,6 +380,17 @@ async def main() -> None:
                 "/menu بيرجع شاشة القائمة",
             )
 
+            print("▶ سؤال الهوية")
+            calls_before = pool.chat_calls
+            credits_before = (await db.get_user(42))["credits"]
+            sent_messages.clear()
+            await send_text(session, "مين انت؟")
+            identity = "\n".join(m["text"] or "" for m in sent_messages)
+            check("ذكي" in identity, "سؤال الهوية بيرد باسم ذكي")
+            check("Flint" not in identity, "سؤال الهوية مابيذكرش اسم الموديل")
+            check(pool.chat_calls == calls_before, "سؤال الهوية مابيستهلكش استدعاء AI")
+            check((await db.get_user(42))["credits"] == credits_before, "سؤال الهوية مجاني")
+
             print("▶ /mode و /new و /chats")
             sent_messages.clear()
             await send_text(session, "/mode")
@@ -444,6 +455,25 @@ async def main() -> None:
             check("جرّب التذكير" in reminders_text, "/reminders بيعرض التذكير المحفوظ")
             reminder_rows = await db.user_reminders(42, 10)
             check(len(reminder_rows) == 1, "التذكير متسجل في قاعدة البيانات")
+
+            print("▶ تسليم التذكيرات (حلقة الإرسال)")
+            past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+            await db.add_reminder(42, "اشرب مياه", past)
+            sent_messages.clear()
+            delivered_count = await send_due_reminders(app["bot"], db)
+            check(delivered_count == 1, "تذكير واحد اتبعت في الجولة")
+            delivered = [m for m in sent_messages if "تذكير" in (m["text"] or "")]
+            check(
+                bool(delivered) and "اشرب مياه" in delivered[0]["text"],
+                "نص التذكير وصل للمستخدم",
+            )
+            check("\\n" not in delivered[0]["text"], "رسالة التذكير مفيهاش \\n مكتوب بالغلط")
+            check(await send_due_reminders(app["bot"], db) == 0, "نفس التذكير مابيتكررش")
+            rows_after = await db.user_reminders(42, 10)
+            check(
+                all(r["text"] != "اشرب مياه" for r in rows_after),
+                "التذكير المشحون خرج من قائمة المستخدم",
+            )
 
             print("▶ الأمر المجهول")
             sent_messages.clear()
