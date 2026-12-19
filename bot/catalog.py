@@ -62,7 +62,7 @@ CATALOG: list[dict] = [
         "model": "gemini-3.5-flash-lite",
         "model_env": "GEMINI_LITE_MODEL",
         "api_key_env": "GEMINI_API_KEY",
-        "priority": 5,
+        "priority": 4,
         "tier": "account",
         "max_tokens": 8192,
         "notes": "الأساسي في البوت: أسرع بكتير من 3.8 Flash (١.٧ ثانية مقابل ٥٠+ للرد الواحد) وبيرد عربي مصري نضيف",
